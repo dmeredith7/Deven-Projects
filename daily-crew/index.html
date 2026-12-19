@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daily crew</title>
-<meta name="claude:search" content="A phone-first daily task tracker for accountability groups. Start a group and share its code, or join one with a code; each person keeps a list of things to do every day and ticks them off. A weekly grid shows a checkmark for every person and day, and tapping a person opens their profile with streaks, monthly stats like 15 of 20 days done, a month calendar and per-task rates. People sign in with Google or email. Bold orange header with a bottom tab bar. Also known as a habit tracker, streak board or accountability app.">
+<meta name="claude:search" content="A phone-first daily task tracker for accountability groups. Start a group and share its code, or join one with a code; each person keeps a list of things to do every day and ticks them off. A weekly grid shows a checkmark for every person and day, and tapping a person opens their profile with streaks, monthly stats like 15 of 20 days done, a month calendar and per-task rates. People sign in with email or Google. Bold orange header with a bottom tab bar. Also known as a habit tracker, streak board or accountability app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -163,8 +163,8 @@ nav.tabs a[aria-current=page]{color:var(--sun)}
     <div class="card soft">
      <h2>Sign in to join your crew</h2>
      <p class="muted" style="margin-top:0">Track what you do every day, see how your group is doing, and keep each other going.</p>
-     <button class="btn ghost" type="button" id="google" style="width:100%;display:flex;gap:10px;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
-     <div class="or" style="margin:16px 0">or use email</div>
+     <button class="btn ghost" type="button" id="google" hidden style="width:100%;display:flex;gap:10px;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+     <div class="or" id="googleOr" hidden style="margin:16px 0">or use email</div>
      <form id="emailForm" class="stack" style="gap:10px">
       <input type="text" id="email" inputmode="email" autocomplete="email" placeholder="Email" aria-label="Email">
       <input type="password" id="pw" autocomplete="current-password" placeholder="Password (6+ characters)" aria-label="Password" style="font:16px Inter,sans-serif;padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);min-height:48px;width:100%">
@@ -179,8 +179,19 @@ nav.tabs a[aria-current=page]{color:var(--sun)}
    </div>
   </section>
 
+  <section id="v-reset" hidden>
+   <div class="card soft">
+    <h2>Choose a new password</h2>
+    <form id="resetForm" class="stack" style="gap:10px">
+     <input type="password" id="pw2" autocomplete="new-password" placeholder="New password (6+ characters)" aria-label="New password" style="font:16px Inter,sans-serif;padding:11px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);min-height:48px;width:100%">
+     <button class="btn sun" type="submit">Save password</button>
+    </form>
+    <p class="muted" id="resetMsg" role="status" style="margin:8px 0 0"></p>
+   </div>
+  </section>
+
   <section id="v-setup" hidden>
-   <div class="card empty"><h3>Almost ready</h3><p class="muted">This site needs its Firebase settings before anyone can sign in. Paste them into <b>config.js</b>, following the steps in the README.</p></div>
+   <div class="card empty"><h3>Almost ready</h3><p class="muted">This site needs its Supabase settings before anyone can sign in. Paste them into <b>config.js</b>, following the steps in the README.</p></div>
   </section>
 
   <section id="v-today" hidden>

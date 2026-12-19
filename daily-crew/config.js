@@ -1,10 +1,8 @@
-// Paste your Firebase web app settings here (Firebase console > Project settings > Your apps).
-// These values identify your project; they are not passwords. Access is controlled by firestore.rules.
-export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+// Paste your Supabase settings here (Supabase dashboard > Project Settings > API).
+// The URL and the anon "public" key are meant to be public; supabase.sql controls who can see what.
+// Set google to true only after you turn on Google sign-in in Supabase (see README).
+export const supabaseConfig = {
+  url: "",
+  anonKey: "",
+  google: false
 };

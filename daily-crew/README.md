@@ -2,26 +2,26 @@
 
 A phone-first daily task tracker for accountability groups. Anyone can sign up, start a group and get a 6-character code, or join a group with a code. Each person keeps a list of things to do every day; the group sees a weekly check grid, and each person's profile shows streaks, "X of Y days this month", a month calendar and how often they do each task.
 
-It's a static site (`index.html`, `app.js`, `config.js`) that uses Firebase for sign-in and data. Hosting on GitHub Pages and the Firebase free plan cost nothing.
+It's a static site (`index.html`, `app.js`, `config.js`) that uses Supabase for sign-in and data. GitHub Pages hosting and the Supabase free plan cost nothing.
 
 ## Setup (about 10 minutes, once)
 
-### 1. Create the Firebase project
-1. Go to https://console.firebase.google.com and click **Create a project**. Name it something like `daily-crew`. You can turn Google Analytics off.
-2. Stay on the free **Spark** plan.
+### 1. Create the Supabase project
+1. Go to https://supabase.com/dashboard and click **New project**. Name it something like `daily-crew`, set a database password (save it somewhere; the app doesn't need it), and pick the region closest to you.
+2. Wait a minute or two for the project to finish setting up.
 
-### 2. Turn on sign-in
-1. In the left menu: **Build → Authentication → Get started**.
-2. Under **Sign-in method**, enable **Email/Password** and **Google**.
-3. Under **Settings → Authorized domains**, click **Add domain** and add `dmeredith7.github.io`.
+### 2. Create the tables and access rules
+1. In the left menu, open **SQL Editor** and click **New query**.
+2. Paste the whole contents of `supabase.sql` and click **Run**. You should see "Success. No rows returned". Running it again later is safe.
 
-### 3. Create the database and paste the rules
-1. **Build → Firestore Database → Create database**. Pick a location near you and start in **production mode**.
-2. Open the **Rules** tab, replace everything with the contents of `firestore.rules`, and click **Publish**.
+### 3. Set up sign-in
+1. **Authentication → Sign In / Providers → Email**: make sure Email is on. Turn **Confirm email** off, so friends can sign up without waiting for an email. Supabase's free email service only sends a few emails an hour, so confirmations would stall when several people sign up at once.
+2. **Authentication → URL Configuration**: set **Site URL** to `https://dmeredith7.github.io/Deven-Projects/daily-crew/` and add the same address under **Redirect URLs**.
+3. Optional, Google sign-in: under **Authentication → Sign In / Providers → Google**, follow Supabase's steps to make a Google client ID, turn it on, then set `google: true` in `config.js`.
 
-### 4. Connect the site to Firebase
-1. Click the gear icon → **Project settings**. Under **Your apps**, click the web icon (`</>`), name it `Daily crew`, and register it (skip Firebase Hosting).
-2. Copy the `firebaseConfig` values into `config.js`. These values identify your project and are safe to be public; `firestore.rules` is what protects the data.
+### 4. Connect the site to Supabase
+1. Open **Project Settings → API** (also shown under **Connect**).
+2. Copy the **Project URL** and the **anon public** key into `config.js`. Both are meant to be public; `supabase.sql` is what protects the data. Never put the `service_role` key in the site.
 
 ### 5. Put it online with GitHub Pages
 In the GitHub repo: **Settings → Pages → Build and deployment → Deploy from a branch**, choose the branch that has this folder and `/ (root)`, and save. The app will be at:
@@ -29,7 +29,7 @@ In the GitHub repo: **Settings → Pages → Build and deployment → Deploy fro
 `https://dmeredith7.github.io/Deven-Projects/daily-crew/`
 
 ## Inviting people
-Tap **Copy** next to your group code. It copies an invite with the link and code; the link opens the join screen with the code already filled in. People sign in with Google or email, type their name, and tap **Join**.
+Tap **Copy** next to your group code. It copies an invite with the link and code; the link opens the join screen with the code already filled in. People sign in with email (or Google, if you turn it on), type their name, and tap **Join**.
 
 ## Who can see what
 - Only people in a group can see its members' lists and check-offs.
@@ -39,5 +39,6 @@ Tap **Copy** next to your group code. It copies an invite with the link and code
 
 ## Limits
 - Up to 50 people in a group, 30 tasks a person, 20 groups a person.
+- Group codes can't be listed or browsed, so a group stays private unless someone shares its code.
 - The app loads each person's last 100 days, so streaks and stats look back that far.
-- The free Firebase plan allows 50,000 reads a day, which is plenty for a few small groups.
+- The free Supabase plan pauses a project after a week with no visits; open the dashboard and click Restore if that happens.

@@ -1,6 +1,6 @@
-import { firebaseConfig } from './config.js';
+import { supabaseConfig } from './config.js';
 
-const FB = 'https://www.gstatic.com/firebasejs/12.19.0/';
+const SB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
@@ -13,11 +13,10 @@ const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE = /^[A-Z0-9]{6}$/;
 
 let today = ds(new Date());
-let F, A, auth, db;
+let sb = null;
 const S = {
-  phase: 'loading', me: null, authUser: null, members: {}, groups: {}, days: {},
-  usubs: {}, dsubs: {}, gsubs: {}, cheers: [], cheerUnsub: null, meUnsub: null,
-  wasIn: {}, editing: null, view: 'today', prev: 'people', pid: null, wk: 0, mo: 0, g: null, chosen: false, signup: false
+  phase: 'loading', me: null, authUser: null, members: {}, groups: {}, days: {}, myCodes: [], allCheers: [],
+  ver: 0, busy: 0, loaded: false, chosen: false, editing: null, view: 'today', prev: 'people', pid: null, wk: 0, mo: 0, g: null, chosen: false, signup: false
 };
 try { S.g = localStorage.getItem('crew.g') || null; } catch (e) { }
 
@@ -26,11 +25,19 @@ let toastT = null, undoFn = null;
 function status(t) { const s = $('#status'); s.hidden = !t; s.textContent = t || ''; }
 function toast(t, undo) { $('#toastTxt').textContent = t; undoFn = undo; $('#toastUndo').hidden = !undo; $('#toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('on'), 5000); }
 $('#toastUndo').addEventListener('click', () => { $('#toast').classList.remove('on'); undoFn && undoFn(); undoFn = null; });
-const q = {};
-const write = (key, fn) => (q[key] = (q[key] || Promise.resolve()).then(fn).catch(e => { console.error(e); status("That change didn't save. Check your connection and try again."); }));
+// Every change goes to the server in order; the screen updates right away and refreshes once the server has it.
+let chain = Promise.resolve();
+function write(fn) {
+  S.ver++; S.busy++;
+  chain = chain.then(async () => { const { error } = await fn(); if (error) throw error; })
+    .catch(e => { console.error(e); status(e?.message && /group|Sign in|full/.test(e.message) ? e.message : "That change didn't save. Check your connection and try again."); })
+    .finally(() => { S.busy--; schedule(); });
+  return chain;
+}
+const cheers = () => S.allCheers.filter(c => c.g === S.g);
 
 const me = () => S.members[S.me];
-const myGroups = () => (me()?.groups || []);
+const myGroups = () => S.myCodes;
 const inGroup = () => S.g && myGroups().includes(S.g) && S.groups[S.g];
 const crew = () => (S.groups[S.g]?.members || []).filter(id => S.members[id]);
 const isGroupOwner = () => S.groups[S.g]?.owner === S.me;
@@ -93,6 +100,7 @@ function render() {
   $('#tabs').hidden = true;
   if (S.phase === 'setup') return show('setup');
   if (S.phase === 'auth') return show('auth');
+  if (S.phase === 'reset') return show('reset');
   if (S.phase !== 'ready') return show('none');
   if (!inGroup()) {
     show('start');
@@ -117,7 +125,7 @@ function renderToday() {
   }).join('') : '<li class="muted">Nothing on your list yet. Add a task or tap an idea.</li>';
   const have = new Set(t.map(x => x.t.toLowerCase()));
   $('#ideas').innerHTML = IDEAS.filter(i => !have.has(i.toLowerCase())).slice(0, t.length ? 3 : 6).map(i => `<button class="chip" type="button" data-idea="${esc(i)}">+ ${esc(i)}</button>`).join('');
-  const got = S.cheers.filter(c => c.to === S.me);
+  const got = cheers().filter(c => c.to === S.me);
   $('#myNotes').innerHTML = got.map(c => `<div class="note">${esc(name(c.from))} ${c.k === 'nudge' ? 'nudged you. Get it done!' : 'cheered you on.'}</div>`).join('');
 }
 function weekDays() { const d = pd(today); const mon = add(today, -((d.getDay() + 6) % 7) + S.wk * 7); return [0, 1, 2, 3, 4, 5, 6].map(i => add(mon, i)); }
@@ -150,8 +158,8 @@ function renderProfile() {
   const wd = [0, 1, 2, 3, 4, 5, 6].map(i => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
   let cal = wd.map(w => `<div class="dh">${esc(w)}</div>`).join('') + '<div></div>'.repeat(lead);
   for (let i = 1; i <= dim; i++) { const d = ds(new Date(y, m, i)), s = state(id, d); cal += `<div class="cell ${s}" role="img" aria-label="${esc(d)}">${s === 'f' ? CHECK : i}</div>`; }
-  const isMe = id === S.me, sent = k => S.cheers.some(c => c.to === id && c.from === S.me && c.k === k);
-  const got = S.cheers.filter(c => c.to === id), nc = got.filter(c => c.k === 'cheer').length, nn = got.length - nc;
+  const isMe = id === S.me, sent = k => cheers().some(c => c.to === id && c.from === S.me && c.k === k);
+  const got = cheers().filter(c => c.to === id), nc = got.filter(c => c.k === 'cheer').length, nn = got.length - nc;
   const pct = st.n ? Math.round(st.k / st.n * 100) : 0;
   $('#prof').innerHTML = `
   <div><h2 style="font-size:34px;margin:0">${esc(isMe ? (me()?.nick || 'You') : name(id))}</h2><div class="muted">${isMe ? 'Your profile · ' : ''}Tracking since ${esc(pd(joined(id)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</div></div>
@@ -175,11 +183,9 @@ function renderProfile() {
 }
 
 /* ---------- writes ---------- */
-const uref = id => F.doc(db, 'users', id);
-const gref = c => F.doc(db, 'groups', c);
 function saveMe(patch) {
   S.members[S.me] = { ...me(), ...patch }; render();
-  return write('u', () => F.updateDoc(uref(S.me), patch));
+  return write(() => sb.from('profiles').update(patch).eq('id', S.me));
 }
 function setTasks(tasks) {
   saveMe({ tasks });
@@ -188,22 +194,17 @@ function setTasks(tasks) {
 function saveDay(done) {
   const t = tasksOf(S.me), body = { d: today, done, all: t.length > 0 && t.every(x => done.includes(x.id)) };
   S.days[S.me] = { ...(S.days[S.me] || {}), [today]: body }; render();
-  const d = today; write('d' + d, () => F.setDoc(F.doc(db, 'users', S.me, 'days', d), body));
+  const row = { user_id: S.me, d: today, done, full_day: body.all };
+  write(() => sb.from('days').upsert(row, { onConflict: 'user_id,d' }));
 }
-function pick(code) { S.g = code; try { localStorage.setItem('crew.g', code || ''); } catch (e) { } S.view = 'today'; subCheers(); render(); }
+function pick(code) { S.g = code || null; try { localStorage.setItem('crew.g', code || ''); } catch (e) { } S.view = 'today'; render(); }
 function nick() {
   const v = $('#nick').value.trim();
   if (!v) { $('#nick').focus(); status('Add your name first so the group knows who you are.'); return null; }
   status(''); return v.slice(0, 30);
 }
-async function joinCode(code, n) {
-  if (myGroups().includes(code)) { pick(code); return; }
-  const s = await F.getDoc(gref(code));
-  if (!(s.data()?.members || []).includes(S.me)) await F.updateDoc(gref(code), { members: F.arrayUnion(S.me) });
-  await F.updateDoc(uref(S.me), { nick: n, groups: F.arrayUnion(code) });
-  S.members[S.me] = { ...me(), nick: n, groups: [...new Set([...myGroups(), code])] };
-  subGroup(code); pick(code);
-}
+const pendingCode = () => { const h = location.hash.slice(1); if (/^[A-Za-z0-9]{6}$/.test(h)) return h.toUpperCase(); try { return localStorage.getItem('crew.join') || ''; } catch (e) { return ''; } };
+const clearPending = () => { try { localStorage.removeItem('crew.join'); history.replaceState(null, '', location.pathname); } catch (e) { } };
 
 $('#joinForm').addEventListener('submit', async e => {
   e.preventDefault(); const n = nick(); if (!n) return;
@@ -211,33 +212,26 @@ $('#joinForm').addEventListener('submit', async e => {
   const msg = $('#joinMsg');
   if (!CODE.test(code)) { msg.textContent = 'Codes are 6 letters and numbers.'; return; }
   msg.textContent = 'Checking…';
-  try {
-    const s = await F.getDoc(gref(code));
-    if (!s.exists()) { msg.textContent = 'No group has that code. Check it and try again.'; return; }
-    if ((s.data().members || []).length >= 50 && !(s.data().members || []).includes(S.me)) { msg.textContent = 'That group is full (50 people).'; return; }
-    await joinCode(code, n); msg.textContent = ''; $('#code-in').value = '';
-    try { history.replaceState(null, '', location.pathname); } catch (er) { }
-  } catch (err) { console.error(err); msg.textContent = "Couldn't join that group. Try again."; }
+  const { data, error } = await sb.rpc('join_group', { c: code });
+  if (error) { msg.textContent = /full|20 groups/.test(error.message) ? error.message : "Couldn't join that group. Try again."; return; }
+  if (data === null) { msg.textContent = 'No group has that code. Check it and try again.'; return; }
+  msg.textContent = ''; $('#code-in').value = ''; clearPending();
+  if (me()?.nick !== n) saveMe({ nick: n });
+  S.groups[code] = { ...(S.groups[code] || { owner: '', members: [] }), name: data };
+  if (!S.myCodes.includes(code)) S.myCodes = [...S.myCodes, code];
+  pick(code); await load();
 });
 $('#newForm').addEventListener('submit', async e => {
   e.preventDefault(); const n = nick(); if (!n) return;
   const gname = $('#gname-in').value.trim().slice(0, 40) || `${n}'s crew`;
   const btn = e.submitter || $('#newForm button'); btn.disabled = true;
-  try {
-    let code = '';
-    for (let i = 0; i < 6 && !code; i++) {
-      const c = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
-      if (!(await F.getDoc(gref(c))).exists()) code = c;
-    }
-    if (!code) throw new Error('no code');
-    await F.setDoc(gref(code), { name: gname, owner: S.me, members: [S.me], created: today });
-    await F.updateDoc(uref(S.me), { nick: n, groups: F.arrayUnion(code) });
-    S.members[S.me] = { ...me(), nick: n, groups: [...new Set([...myGroups(), code])] };
-    S.groups[code] = { name: gname, owner: S.me, members: [S.me] };
-    $('#gname-in').value = ''; subGroup(code); pick(code);
-    toast(`Group made. Share the code ${code}.`);
-  } catch (err) { console.error(err); status("Couldn't create the group. Try again."); }
+  const { data: code, error } = await sb.rpc('create_group', { gname });
   btn.disabled = false;
+  if (error || !code) { status(error?.message?.includes('20 groups') ? error.message : "Couldn't create the group. Try again."); return; }
+  if (me()?.nick !== n) saveMe({ nick: n });
+  S.groups[code] = { name: gname, owner: S.me, members: [S.me] };
+  S.myCodes = [...S.myCodes, code]; $('#gname-in').value = '';
+  pick(code); toast(`Group made. Share the code ${code}.`); await load();
 });
 $('#myTasks').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const li = b.closest('li'), id = li.dataset.id;
@@ -273,13 +267,14 @@ $('#prof').addEventListener('click', e => {
   if (kb) {
     if (kb.dataset.sure !== '1') { kb.dataset.sure = '1'; kb.textContent = 'Tap again to remove'; return; }
     const id = S.pid, g = S.g;
-    write('g' + g, () => F.updateDoc(gref(g), { members: F.arrayRemove(id) }));
+    S.groups[g] = { ...S.groups[g], members: S.groups[g].members.filter(x => x !== id) };
+    write(() => sb.from('members').delete().eq('group_code', g).eq('user_id', id));
     S.view = 'people'; render(); return;
   }
   const b = e.target.closest('[data-k]'); if (!b) return;
-  const k = b.dataset.k, to = S.pid, g = S.g, did = `${today}_${S.me}_${to}_${k}`;
-  S.cheers = [...S.cheers, { from: S.me, to, k }]; render();
-  write('c' + did, () => F.setDoc(F.doc(db, 'groups', g, 'cheers', did), { from: S.me, to, k, d: today }));
+  const k = b.dataset.k, to = S.pid, g = S.g;
+  S.allCheers = [...S.allCheers, { g, from: S.me, to, k }]; render();
+  write(() => sb.from('cheers').insert({ group_code: g, from_id: S.me, to_id: to, k, d: today }));
 });
 $('#wkPrev').addEventListener('click', () => { S.wk--; render(); });
 $('#wkNext').addEventListener('click', () => { if (S.wk < 0) S.wk++; render(); });
@@ -290,22 +285,22 @@ $('#copyCode').addEventListener('click', async () => {
   catch (e) { toast('Code: ' + S.g); }
 });
 $('#addGroup').addEventListener('click', () => { S.g = null; render(); });
-$('#backGroup').addEventListener('click', () => pick(myGroups().find(c => S.groups[c])));
+$('#backGroup').addEventListener('click', () => pick(S.myCodes.find(c => S.groups[c])));
 $('#leave').addEventListener('click', e => {
   const b = e.currentTarget; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to leave'; return; }
   b.dataset.sure = ''; b.textContent = 'Leave this group';
   const left = S.g;
-  write('g' + left, () => F.updateDoc(gref(left), { members: F.arrayRemove(S.me) }));
-  saveMe({ groups: myGroups().filter(c => c !== left) });
-  pick(myGroups()[0] || null);
+  S.myCodes = S.myCodes.filter(c => c !== left); delete S.groups[left];
+  write(() => sb.from('members').delete().eq('group_code', left).eq('user_id', S.me));
+  pick(S.myCodes[0] || null);
 });
 $('#renameForm').addEventListener('submit', e => {
   e.preventDefault(); const v = $('#rename').value.trim().slice(0, 40); if (!v) return; const g = S.g;
   S.groups[g] = { ...S.groups[g], name: v }; render(); toast('Group renamed');
-  write('g' + g, () => F.updateDoc(gref(g), { name: v }));
+  write(() => sb.from('groups').update({ name: v }).eq('code', g));
 });
 $('#nickForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#nick2').value.trim().slice(0, 30); if (v) { saveMe({ nick: v }); toast('Name saved'); } });
-$('#signout').addEventListener('click', () => A.signOut(auth));
+$('#signout').addEventListener('click', () => sb.auth.signOut());
 $('#tabs').addEventListener('click', e => { const a = e.target.closest('a[data-v]'); if (a) { S.view = a.dataset.v; render(); } });
 function route() {
   const h = location.hash.slice(1);
@@ -314,19 +309,25 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-/* ---------- auth ---------- */
+/* ---------- sign-in ---------- */
+const here = () => location.origin + location.pathname;
 const authMsg = t => { $('#authMsg').textContent = t || ''; };
 const authErr = e => {
-  const c = e?.code || '';
-  authMsg(c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found') ? 'That email and password don\'t match. Try again or reset your password.'
-    : c.includes('email-already-in-use') ? 'That email already has an account. Sign in instead.'
-    : c.includes('weak-password') ? 'Use at least 6 characters for your password.'
-    : c.includes('invalid-email') ? 'That email doesn\'t look right.'
-    : c.includes('popup-closed') || c.includes('cancelled-popup') ? ''
-    : c.includes('popup-blocked') ? 'Your browser blocked the sign-in window. Allow pop-ups and try again.'
-    : 'Sign-in didn\'t work. Try again.');
+  const m = e?.message || '';
+  authMsg(/Invalid login/i.test(m) ? "That email and password don't match. Try again or reset your password."
+    : /already registered/i.test(m) ? 'That email already has an account. Sign in instead.'
+    : /Password should/i.test(m) ? 'Use at least 6 characters for your password.'
+    : /valid email|invalid format/i.test(m) ? "That email doesn't look right."
+    : /not confirmed/i.test(m) ? 'Confirm your email first: open the link we sent you.'
+    : /rate limit/i.test(m) ? 'Too many tries for now. Wait a few minutes and try again.'
+    : "Sign-in didn't work. Try again.");
 };
-$('#google').addEventListener('click', async () => { authMsg(''); try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); } catch (e) { authErr(e); } });
+const rememberCode = () => { const c = pendingCode(); try { if (c) localStorage.setItem('crew.join', c); } catch (e) { } };
+$('#google').addEventListener('click', async () => {
+  authMsg(''); rememberCode();
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here() } });
+  if (error) authErr(error);
+});
 $('#modeBtn').addEventListener('click', () => {
   S.signup = !S.signup;
   $('#emailBtn').textContent = S.signup ? 'Create account' : 'Sign in';
@@ -334,110 +335,133 @@ $('#modeBtn').addEventListener('click', () => {
   $('#pw').autocomplete = S.signup ? 'new-password' : 'current-password'; authMsg('');
 });
 $('#emailForm').addEventListener('submit', async e => {
-  e.preventDefault(); const em = $('#email').value.trim(), pw = $('#pw').value;
-  if (!em || !pw) { authMsg('Enter your email and a password.'); return; }
-  authMsg(S.signup ? 'Creating your account…' : 'Signing in…');
-  try { S.signup ? await A.createUserWithEmailAndPassword(auth, em, pw) : await A.signInWithEmailAndPassword(auth, em, pw); authMsg(''); }
-  catch (err) { authErr(err); }
+  e.preventDefault(); const email = $('#email').value.trim(), password = $('#pw').value;
+  if (!email || !password) { authMsg('Enter your email and a password.'); return; }
+  authMsg(S.signup ? 'Creating your account…' : 'Signing in…'); rememberCode();
+  if (S.signup) {
+    const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: here() } });
+    if (error) return authErr(error);
+    if (!data.session) authMsg(`Almost there: open the link we sent to ${email} to confirm, then sign in.`);
+  } else {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return authErr(error);
+    authMsg('');
+  }
 });
 $('#forgot').addEventListener('click', async () => {
-  const em = $('#email').value.trim(); if (!em) { authMsg('Type your email above first.'); $('#email').focus(); return; }
-  try { await A.sendPasswordResetEmail(auth, em); authMsg(`If ${em} has an account, a reset link is on its way.`); } catch (e) { authErr(e); }
+  const email = $('#email').value.trim(); if (!email) { authMsg('Type your email above first.'); $('#email').focus(); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: here() });
+  if (error) return authErr(error);
+  authMsg(`If ${email} has an account, a reset link is on its way.`);
+});
+$('#resetForm').addEventListener('submit', async e => {
+  e.preventDefault(); const password = $('#pw2').value;
+  if (password.length < 6) { $('#resetMsg').textContent = 'Use at least 6 characters.'; return; }
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) { $('#resetMsg').textContent = "Couldn't save that password. Try again."; return; }
+  $('#pw2').value = ''; toast('Password saved'); onUser(S.authUser);
 });
 
-/* ---------- live data ---------- */
-function cleanUser(v) {
-  return {
-    nick: String(v.nick || '').slice(0, 30), joined: typeof v.joined === 'string' ? v.joined : today,
-    groups: Array.isArray(v.groups) ? v.groups.map(String).filter(c => CODE.test(c)) : [],
-    tasks: Array.isArray(v.tasks) ? v.tasks.filter(t => t && t.id).map(t => ({ id: String(t.id), t: String(t.t || '').slice(0, 80) })) : []
-  };
+/* ---------- loading data ---------- */
+let loadT = null, loading = false, again = false;
+function schedule(ms = 300) { clearTimeout(loadT); loadT = setTimeout(load, ms); }
+async function all(qb) {
+  const out = [];
+  for (let i = 0; i < 20; i++) { const { data, error } = await qb().range(i * 1000, i * 1000 + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; }
+  return out;
 }
-function subUser(id) {
-  if (S.usubs[id] || id === S.me) return;
-  S.usubs[id] = F.onSnapshot(uref(id), s => { if (s.exists()) { S.members[id] = cleanUser(s.data()); render(); } }, () => { delete S.usubs[id]; retry(); });
-}
-function subDays(id) {
-  if (S.dsubs[id]) return;
-  const qq = F.query(F.collection(db, 'users', id, 'days'), F.orderBy('d', 'desc'), F.limit(100));
-  S.dsubs[id] = F.onSnapshot(qq, s => {
-    const o = {};
-    s.docs.forEach(x => { const v = x.data(); if (v && typeof v.d === 'string') o[v.d] = { d: v.d, done: Array.isArray(v.done) ? v.done.map(String) : [], all: !!v.all }; });
-    S.days[id] = o; render();
-  }, () => { delete S.dsubs[id]; retry(); });
-}
-// A new member's data can be unreadable for a moment while their join finishes; try again shortly.
-let retryT = null, retries = 0;
-function retry() { if (retryT || retries > 20) return; retries++; retryT = setTimeout(() => { retryT = null; if (S.me) syncPeople(); }, 1500 * Math.min(retries, 6)); }
-function syncPeople() {
-  const want = new Set([S.me]);
-  myGroups().forEach(c => (S.groups[c]?.members || []).forEach(id => want.add(id)));
-  want.forEach(id => { subUser(id); subDays(id); });
-  for (const id of Object.keys(S.usubs)) if (!want.has(id)) { S.usubs[id](); delete S.usubs[id]; }
-  for (const id of Object.keys(S.dsubs)) if (!want.has(id)) { S.dsubs[id](); delete S.dsubs[id]; delete S.days[id]; }
-}
-function subGroup(c) {
-  if (S.gsubs[c] || !CODE.test(c)) return;
-  S.gsubs[c] = F.onSnapshot(gref(c), s => {
-    if (!s.exists()) { delete S.groups[c]; render(); return; }
-    const v = s.data();
-    S.groups[c] = { name: String(v.name || 'Group').slice(0, 40), owner: String(v.owner || ''), members: Array.isArray(v.members) ? v.members.map(String) : [] };
-    const inIt = S.groups[c].members.includes(S.me);
-    if (inIt) S.wasIn[c] = true;
-    if (!inIt && S.wasIn[c] && !s.metadata.hasPendingWrites && myGroups().includes(c)) {
-      delete S.wasIn[c];
-      // Removed by the group's owner: drop it from my list.
-      saveMe({ groups: myGroups().filter(x => x !== c) });
-      if (S.g === c) pick(myGroups()[0] || null);
+async function load() {
+  if (!sb || !S.me || S.phase === 'reset') return;
+  if (loading || S.busy) { again = true; return; }
+  loading = true; again = false;
+  const ver = S.ver, uid = S.me;
+  try {
+    const [mem, grp] = await Promise.all([
+      all(() => sb.from('members').select('group_code,user_id').order('joined_at')),
+      all(() => sb.from('groups').select('code,name,owner'))
+    ]);
+    const ids = [...new Set([uid, ...mem.map(m => m.user_id)])];
+    const since = add(today, -100);
+    const [profs, days, chs] = await Promise.all([
+      all(() => sb.from('profiles').select('id,nick,tasks,joined').in('id', ids)),
+      all(() => sb.from('days').select('user_id,d,done,full_day').in('user_id', ids).gte('d', since).order('d')),
+      all(() => sb.from('cheers').select('group_code,from_id,to_id,k').eq('d', today))
+    ]);
+    if (uid !== S.me) return;
+    if (!profs.some(p => p.id === uid)) {
+      const meta = S.authUser?.user_metadata || {};
+      const { error } = await sb.from('profiles').insert({ id: uid, nick: String(meta.full_name || meta.name || '').slice(0, 30), tasks: [], joined: today });
+      if (error && error.code !== '23505') throw error;
+      again = true; return;
     }
-    syncPeople(); render();
-  }, () => { delete S.gsubs[c]; });
+    if (ver !== S.ver || S.busy) { again = true; return; }
+    const members = {};
+    profs.forEach(p => {
+      members[p.id] = {
+        nick: String(p.nick || '').slice(0, 30), joined: typeof p.joined === 'string' ? p.joined.slice(0, 10) : today,
+        tasks: Array.isArray(p.tasks) ? p.tasks.filter(t => t && t.id).map(t => ({ id: String(t.id), t: String(t.t || '').slice(0, 80) })) : []
+      };
+    });
+    const groups = {};
+    grp.forEach(g => { groups[g.code] = { name: String(g.name || 'Group').slice(0, 40), owner: g.owner, members: [] }; });
+    mem.forEach(m => groups[m.group_code]?.members.push(m.user_id));
+    const dd = {};
+    days.forEach(r => { (dd[r.user_id] ||= {})[r.d] = { d: r.d, done: Array.isArray(r.done) ? r.done.map(String) : [], all: !!r.full_day }; });
+    S.members = members; S.groups = groups; S.days = dd;
+    S.myCodes = mem.filter(m => m.user_id === uid).map(m => m.group_code).filter(c => groups[c]);
+    S.allCheers = chs.map(c => ({ g: c.group_code, from: c.from_id, to: c.to_id, k: c.k === 'nudge' ? 'nudge' : 'cheer' }));
+    if (!S.loaded) {
+      S.loaded = true;
+      const pc = pendingCode();
+      if (pc && !S.myCodes.includes(pc)) { S.g = null; $('#code-in').value = pc; }
+      else if (pc) { S.g = pc; clearPending(); }
+      else if (!S.myCodes.includes(S.g)) S.g = S.myCodes[0] || null;
+    } else if (S.g && !S.myCodes.includes(S.g)) {
+      toast('You are no longer in that group.'); S.g = S.myCodes[0] || null; S.view = 'today';
+    }
+    S.phase = 'ready'; status(''); render();
+  } catch (e) {
+    console.error(e); status("Couldn't load your groups. Check your connection; it will keep trying.");
+    if (!S.loaded) { S.phase = 'ready'; render(); }
+    schedule(8000);
+  } finally {
+    loading = false; if (again) schedule(200);
+  }
 }
-function subCheers() {
-  S.cheerUnsub && S.cheerUnsub(); S.cheerUnsub = null; S.cheers = [];
-  if (!S.g || !myGroups().includes(S.g)) return;
-  const qq = F.query(F.collection(db, 'groups', S.g, 'cheers'), F.where('d', '==', today));
-  S.cheerUnsub = F.onSnapshot(qq, s => {
-    S.cheers = s.docs.map(x => { const v = x.data() || {}; return { from: String(v.from || ''), to: String(v.to || ''), k: v.k === 'nudge' ? 'nudge' : 'cheer' }; });
-    render();
-  }, () => { S.cheerUnsub = null; });
-}
-function stopAll() {
-  [S.meUnsub, S.cheerUnsub, ...Object.values(S.usubs), ...Object.values(S.dsubs), ...Object.values(S.gsubs)].forEach(f => f && f());
-  Object.assign(S, { wasIn: {}, meUnsub: null, cheerUnsub: null, usubs: {}, dsubs: {}, gsubs: {}, members: {}, groups: {}, days: {}, cheers: [], chosen: false });
-}
+
+let channel = null;
 function onUser(u) {
-  stopAll(); S.authUser = u;
-  if (!u) { S.me = null; S.phase = 'auth'; render(); return; }
-  S.me = u.uid; S.phase = 'loading'; render();
-  const timer = setTimeout(() => status("Can't reach the server yet. Your data will show up when the connection comes back."), 10000);
-  S.meUnsub = F.onSnapshot(uref(u.uid), async s => {
-    if (!s.exists()) {
-      if (s.metadata.fromCache) return;
-      try { await F.setDoc(uref(u.uid), { nick: (u.displayName || '').slice(0, 30), tasks: [], groups: [], joined: today }); } catch (e) { console.error(e); status("Couldn't set up your account. Reload to try again."); }
-      return;
-    }
-    clearTimeout(timer); status('');
-    S.members[S.me] = cleanUser(s.data());
-    const mine = myGroups(); mine.forEach(subGroup);
-    if (!S.chosen) { S.chosen = true; if (!mine.includes(S.g)) S.g = mine[0] || null; const h = location.hash.slice(1); if (/^[A-Za-z0-9]{6}$/.test(h) && !mine.includes(h.toUpperCase())) S.g = null; subCheers(); }
-    else if (S.g && !mine.includes(S.g)) pick(mine[0] || null);
-    else if (S.g && !S.cheerUnsub) subCheers();
-    S.phase = 'ready'; syncPeople(); render();
-  }, e => { clearTimeout(timer); console.error(e); status("Couldn't load your account."); });
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  S.authUser = u || null;
+  Object.assign(S, { me: u?.id || null, members: {}, groups: {}, days: {}, myCodes: [], allCheers: [], loaded: false });
+  if (!u) { S.phase = 'auth'; render(); return; }
+  S.phase = 'loading'; render();
+  channel = sb.channel('crew-' + u.id)
+    .on('postgres_changes', { event: '*', schema: 'public' }, () => schedule())
+    .subscribe();
+  load();
 }
 
 /* ---------- start ---------- */
 async function start() {
   route(); render();
-  if (!firebaseConfig?.apiKey) { S.phase = 'setup'; render(); return; }
+  if (!supabaseConfig?.url || !supabaseConfig?.anonKey) { S.phase = 'setup'; render(); return; }
+  if (supabaseConfig.google) { $('#google').hidden = false; $('#googleOr').hidden = false; }
   try {
-    const [app, a, f] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
-    A = a; F = f;
-    const fa = app.initializeApp(firebaseConfig);
-    auth = A.getAuth(fa); db = F.getFirestore(fa);
-    A.onAuthStateChanged(auth, onUser);
-  } catch (e) { console.error(e); status("Couldn't load the app. Check your connection and reload."); }
-  setInterval(() => { const t = ds(new Date()); if (t !== today) { today = t; subCheers(); render(); } }, 60000);
+    const { createClient } = await import(SB);
+    sb = createClient(supabaseConfig.url, supabaseConfig.anonKey);
+  } catch (e) { console.error(e); status("Couldn't load the app. Check your connection and reload."); return; }
+  let last = null;
+  sb.auth.onAuthStateChange((event, session) => {
+    // Supabase asks that no other calls run inside this callback, so hand off.
+    setTimeout(() => {
+      if (event === 'PASSWORD_RECOVERY') { S.authUser = session?.user || null; S.me = S.authUser?.id || null; S.phase = 'reset'; render(); return; }
+      const id = session?.user?.id || null;
+      if (event === 'TOKEN_REFRESHED' || (event === 'USER_UPDATED' && id === last) || (event === 'SIGNED_IN' && id === last && S.phase !== 'auth')) { S.authUser = session?.user || S.authUser; return; }
+      last = id; onUser(session?.user);
+    }, 0);
+  });
+  setInterval(() => { const t = ds(new Date()); if (t !== today) { today = t; schedule(0); } }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me) schedule(0); });
 }
 start();
