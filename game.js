@@ -3,7 +3,7 @@
   const LAUNCH = '2026-12-22', KEY = 'asking-price-v1', COUNT = 5;
   const ARTIFACT = 'https://claude.ai/artifact/S7jRggBRVshDFiXywBjgb1';
   // Higher is better: [most percent off the asking price, points].
-  const TIERS = [[1, 100], [2, 90], [5, 75], [10, 60], [15, 45], [20, 30], [30, 15], [Infinity, 0]], PERFECT = COUNT * TIERS[0][1];
+  const TIERS = [[1, 100], [2, 90], [5, 75], [10, 60], [15, 45], [20, 30], [30, 20], [40, 15], [50, 10], [75, 5], [Infinity, 0]], PERFECT = COUNT * TIERS[0][1];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
   const num = n => Math.round(n).toLocaleString('en-US'), usd = n => '$' + num(n);
