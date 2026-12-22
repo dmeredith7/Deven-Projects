@@ -22,35 +22,49 @@
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || mem; } catch { return mem; } };
   const save = s => { mem = s; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
 
-  let date, homes, guesses, shown, view;
+  let date, homes, guesses, shown, view, set;
   const total = () => guesses.reduce((t, g, i) => t + points(g, homes[i].price), 0);
-  const persist = () => { const s = load(); s[date] = { guesses, score: guesses.length === COUNT ? total() : null }; save(s); };
+  const persist = () => { const s = load(); s[date] = { set, guesses, score: guesses.length === COUNT ? total() : null }; save(s); };
 
   // Stand-in picture for a real home that came without photos.
   const drawing = h => ({ standIn: true, style: { Condo: 'flat', Townhouse: 'row' }[h.type] || 'ranch', setting: h.type === 'House' ? 'hills' : 'city', wall: '#c9b48f', roof: h.type === 'House' ? '#6b4a3a' : '#e0d5c0' });
 
-  // A file for the day wins; otherwise rotate through the sample homes.
+  // Homes that agents added and an editor approved for this day.
+  async function fromAgents(d) {
+    if (!window.claude?.use) return null;
+    const ask = (async () => {
+      const db = await claude.use('db'); if (!db) return null;
+      const got = (await db.collection('listings').where('day', '==', d).get()).docs.map(x => ({ id: x.id, ...x.data() }));
+      const ok = got.filter(h => h.price > 0 && h.photos?.length).sort((a, b) => a.slot - b.slot || (a.id < b.id ? -1 : 1)).slice(0, COUNT);
+      return ok.length < COUNT ? null : { homes: ok.map(h => ({ ...h, price: +h.price, photos: h.photos.map(p => '/_blob/' + p) })), sample: false, set: ok.map(h => h.id).join() };
+    })().catch(e => (console.error(e), null));
+    return Promise.race([ask, new Promise(r => setTimeout(r, 10000, null))]);
+  }
+
+  // Today's agent homes win, then a file for the day, then the sample homes.
   async function getHomes(d) {
-    try { const r = await fetch(`daily/${d}.json`); if (r.ok) return { homes: (await r.json()).slice(0, COUNT).map(h => h.photos?.length || h.art ? h : { ...h, art: drawing(h) }), sample: false }; } catch { }
+    const own = await fromAgents(d); if (own) return own;
+    try { const r = await fetch(`daily/${d}.json`); if (r.ok) return { homes: (await r.json()).slice(0, COUNT).map(h => h.photos?.length || h.art ? h : { ...h, art: drawing(h) }), sample: false, set: 'file' }; } catch { }
     const r = await fetch('homes.json'); if (!r.ok) throw Error('homes ' + r.status);
     const all = await r.json(), sets = Math.floor(all.length / COUNT), i = ((dayNo(d) - 1) % sets + sets) % sets;
-    return { homes: all.slice(i * COUNT, i * COUNT + COUNT), sample: true };
+    return { homes: all.slice(i * COUNT, i * COUNT + COUNT), sample: true, set: 'sample' };
   }
 
   const photo = (h, i) => `<img src="${esc(h.photos[i])}" alt="Photo ${i + 1} of the home">`;
   function picture() {
     const h = homes[shown], done = guesses.length > shown, n = h.photos?.length;
     $('art').innerHTML = n ? photo(h, view) : view ? Art.kitchen(h.art) : Art.outside(h.art, done && usd(h.price));
-    const names = n ? h.photos.map((_, i) => 'Photo ' + (i + 1)) : h.art.standIn ? [] : ['Outside', 'Kitchen'];
+    const names = n ? h.photos.map((_, i) => (h.photos.length > 4 ? '' : 'Photo ') + (i + 1)) : h.art.standIn ? [] : ['Outside', 'Kitchen'];
     $('views').innerHTML = !names.length ? '<span>Drawing, not the actual home</span>' : names.map((t, i) => `<button type="button" data-v="${i}" aria-pressed="${i === view}">${t}</button>`).join('');
     $('pic').classList.toggle('open', done);
   }
   function pips() {
     $('pips').innerHTML = homes.map((h, i) => `<li class="${i === shown ? 'now' : i < guesses.length ? 'done' : ''}"${i === shown ? ' aria-current="step"' : ''}>${i < guesses.length ? num(points(guesses[i], h.price)) : 'Home ' + (i + 1)}</li>`).join('');
   }
+  const credit = h => (h.agent ? `<p class="credit">Listed by ${esc(h.agent)}, ${esc(h.brokerage)}. ${/^https:\/\//.test(h.link) ? `<a href="${esc(h.link)}" target="_blank" rel="noopener">See the full listing</a>` : ''}</p>` : '');
   function answer() {
     const h = homes[shown], g = guesses[shown], off = Math.abs(g - h.price), s = points(g, h.price);
-    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${pts(s)}</p><p>${g === h.price ? 'Exactly right.' : `You were ${usd(off)} too ${g > h.price ? 'high' : 'low'}.`}</p>`;
+    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${pts(s)}</p><p>${g === h.price ? 'Exactly right.' : `You were ${usd(off)} too ${g > h.price ? 'high' : 'low'}.`}</p>${credit(h)}`;
     $('next').textContent = shown === COUNT - 1 ? "See today's total" : 'Next home';
   }
   function show(i, focus) {
@@ -94,8 +108,9 @@
     date = today(); homes = null;
     try {
       const got = await getHomes(date);
-      homes = got.homes; $('note').hidden = !got.sample;
-      guesses = load()[date]?.guesses?.slice(0, COUNT) || [];
+      homes = got.homes; set = got.set; $('note').hidden = !got.sample;
+      const old = load()[date]; // guesses only count for the homes they were made on
+      guesses = old && (old.set || 'sample') === set ? old.guesses.slice(0, COUNT) : [];
       if (guesses.length === COUNT) persist(); // rescore days saved under older rules
       $('msg').hidden = true;
       $('day').textContent = `Day ${dayNo(date)}, ${new Date(date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
@@ -135,6 +150,7 @@
   $('tiers').innerHTML = TIERS.map(([max, p]) => `<tr><td>${max === 0 ? 'Exactly right' : max === Infinity ? 'Further off' : 'Within ' + usd(max)}</td><td>${pts(p)}</td></tr>`).join('');
   $('how').onclick = () => $('help').showModal();
   $('shut').onclick = () => $('help').close();
+  window.Game = { today };
   setInterval(tick, 1000);
   start();
 }
