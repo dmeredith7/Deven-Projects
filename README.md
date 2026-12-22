@@ -1,6 +1,6 @@
 # Asking price
 
-A daily game: everyone gets the same five US home listings and guesses each hidden asking price. One guess per home. Points go by how many dollars off you are (`TIERS` in `game.js`), the five add up, and the lowest total wins; 0 is perfect. New homes at midnight Eastern.
+A daily game: everyone gets the same five US home listings and guesses each hidden asking price. One guess per home. Points go by how far off you are as a percentage of the price (`TIERS` in `game.js`), up to 100 a home. The highest total wins; 500 is perfect. New homes at midnight Eastern.
 
 ## Run it
 

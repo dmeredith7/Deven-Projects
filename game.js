@@ -2,8 +2,8 @@
   // Day 1 of the game. Changing this renumbers every puzzle.
   const LAUNCH = '2026-12-22', KEY = 'asking-price-v1', COUNT = 5;
   const ARTIFACT = 'https://claude.ai/artifact/S7jRggBRVshDFiXywBjgb1';
-  // Lower is better: [most dollars off, points]. Anything further off scores 10.
-  const TIERS = [[0, 0], [5e3, 1], [1e4, 2], [25e3, 3], [5e4, 4], [1e5, 5], [25e4, 7], [Infinity, 10]];
+  // Higher is better: [most percent off the asking price, points].
+  const TIERS = [[0, 100], [2, 90], [5, 75], [10, 60], [15, 45], [20, 30], [30, 15], [Infinity, 0]], PERFECT = COUNT * TIERS[0][1];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
   const num = n => Math.round(n).toLocaleString('en-US'), usd = n => '$' + num(n);
@@ -13,9 +13,9 @@
   const today = () => { const p = eastern(); return `${p.year}-${p.month}-${p.day}`; };
   const dayNo = d => Math.round((Date.parse(d) - Date.parse(LAUNCH)) / 864e5) + 1;
 
-  const points = (g, p) => TIERS.find(([max]) => Math.abs(g - p) <= max)[1];
+  const points = (g, p) => TIERS.find(([max]) => Math.abs(g - p) * 100 <= max * p)[1];
   const pts = n => n + (n === 1 ? ' point' : ' points');
-  const square = s => s <= 1 ? '🟩' : s <= 3 ? '🟨' : s <= 5 ? '🟧' : '⬛';
+  const square = s => s >= 90 ? '🟩' : s >= 60 ? '🟨' : s >= 15 ? '🟧' : '⬛';
   const playUrl = () => /(^|\.)claude/.test(location.hostname) ? ARTIFACT : location.origin + location.pathname;
 
   let mem = {};
@@ -64,7 +64,7 @@
   const credit = h => (h.agent ? `<p class="credit">Listed by ${esc(h.agent)}, ${esc(h.brokerage)}. ${/^https:\/\//.test(h.link) ? `<a href="${esc(h.link)}" target="_blank" rel="noopener">See the full listing</a>` : ''}</p>` : '');
   function answer() {
     const h = homes[shown], g = guesses[shown], off = Math.abs(g - h.price), s = points(g, h.price);
-    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${pts(s)}</p><p>${g === h.price ? 'Exactly right.' : `You were ${usd(off)} too ${g > h.price ? 'high' : 'low'}.`}</p>${credit(h)}`;
+    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${pts(s)}</p><p>${g === h.price ? 'Exactly right.' : `You were ${(Math.ceil(off / h.price * 1000 - 1e-9) / 10).toLocaleString('en-US')}% too ${g > h.price ? 'high' : 'low'} (${usd(off)}).`}</p>${credit(h)}`;
     $('next').textContent = shown === COUNT - 1 ? "See today's total" : 'Next home';
   }
   function show(i, focus) {
@@ -90,10 +90,10 @@
   function finish(focus) {
     shown = -1; pips();
     $('game').hidden = true; $('end').hidden = false; $('copy').hidden = true; $('share').textContent = 'Copy score and link';
-    $('total').textContent = pts(total());
+    $('total').textContent = `${total()} / ${PERFECT}`;
     $('list').innerHTML = homes.map((h, i) => { const s = points(guesses[i], h.price); return `<div class="res">${h.photos?.length ? photo(h, 0) : Art.outside(h.art, null, false)}<div><p><b>${esc(h.city)}</b></p><p><small>Asking ${usd(h.price)}. You said ${usd(guesses[i])}.</small></p></div><b>${pts(s)}</b></div>`; }).join('');
     const s = load(), scores = Object.values(s).map(d => d.score).filter(x => x != null);
-    $('stats').innerHTML = [['Days played', scores.length], ['Current streak', streak(s)], ['Average', (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)], ['Best', Math.min(...scores)], ['Next homes in', '<span id="clock" style="all:unset"></span>']].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+    $('stats').innerHTML = [['Days played', scores.length], ['Current streak', streak(s)], ['Average', (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)], ['Best', Math.max(...scores)], ['Next homes in', '<span id="clock" style="all:unset"></span>']].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
     tick();
     if (focus) { $('endh').focus({ preventScroll: true }); scrollTo(0, 0); }
   }
@@ -143,11 +143,11 @@
   $('next').onclick = () => shown === COUNT - 1 ? finish(true) : show(shown + 1, true);
   $('views').onclick = e => { const b = e.target.closest('button'); if (b) { view = +b.dataset.v; picture(); $('views').children[view].focus(); } };
   $('share').onclick = async () => {
-    const text = `Asking price, day ${dayNo(date)}: ${pts(total())} (0 is perfect)\n${guesses.map((g, i) => square(points(g, homes[i].price))).join('')}\nCan you beat me? ${playUrl()}`;
+    const text = `Asking price, day ${dayNo(date)}: ${total()}/${PERFECT}\n${guesses.map((g, i) => square(points(g, homes[i].price))).join('')}\nCan you beat me? ${playUrl()}`;
     try { await navigator.clipboard.writeText(text); $('share').textContent = 'Copied'; }
     catch { $('copy').value = text; $('copy').hidden = false; $('copy').select(); }
   };
-  $('tiers').innerHTML = TIERS.map(([max, p]) => `<tr><td>${max === 0 ? 'Exactly right' : max === Infinity ? 'Further off' : 'Within ' + usd(max)}</td><td>${pts(p)}</td></tr>`).join('');
+  $('tiers').innerHTML = TIERS.map(([max, p]) => `<tr><td>${max === 0 ? 'Exactly right' : max === Infinity ? 'Further off' : 'Within ' + max + '%'}</td><td>${pts(p)}</td></tr>`).join('');
   $('how').onclick = () => $('help').showModal();
   $('shut').onclick = () => $('help').close();
   window.Game = { today };
