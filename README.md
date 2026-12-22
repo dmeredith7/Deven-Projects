@@ -1,6 +1,6 @@
 # Asking price
 
-A daily game: everyone gets the same five US home listings and guesses each hidden asking price. One guess per home, 1,000 points for a perfect guess, minus 20 for every 1% off. New homes at midnight Eastern.
+A daily game: everyone gets the same five US home listings and guesses each hidden asking price. One guess per home. Points go by how many dollars off you are (`TIERS` in `game.js`), the five add up, and the lowest total wins; 0 is perfect. New homes at midnight Eastern.
 
 ## Run it
 
@@ -19,8 +19,10 @@ Then open http://localhost:8000. (Opening `index.html` directly won't work, beca
 
 ## Using real listings
 
-Publish `daily/YYYY-MM-DD.json` (Eastern date) and the game uses it instead of the samples. It is an array of five homes with the same fields as `homes.json`, but with `photos` (a list of image URLs) in place of `art`.
+    RENTCAST_API_KEY=... node scripts/fetch-daily.mjs
 
-Nothing generates these files yet. It needs a listing source whose license allows showing the photos and prices.
+This picks five random active listings from RentCast and writes `daily/YYYY-MM-DD.json` (Eastern date). The game uses that file instead of the samples. It has to run once a day, before midnight Eastern, with the next date as its argument. Nothing schedules it yet.
+
+The script has only been tested against a stand-in server, not the live service. It doesn't fetch photos, so the game shows a labelled drawing. To show photos, add `photos` (a list of image URLs you are licensed to display) to each home.
 
 Prices ship to the browser, so a determined player can look them up, and scores are stored only on the player's device. A public leaderboard would need a server that holds the prices and checks the guesses.

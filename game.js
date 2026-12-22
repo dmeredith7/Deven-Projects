@@ -1,6 +1,9 @@
 {
   // Day 1 of the game. Changing this renumbers every puzzle.
   const LAUNCH = '2026-12-22', KEY = 'asking-price-v1', COUNT = 5;
+  const ARTIFACT = 'https://claude.ai/artifact/S7jRggBRVshDFiXywBjgb1';
+  // Lower is better: [most dollars off, points]. Anything further off scores 10.
+  const TIERS = [[0, 0], [5e3, 1], [1e4, 2], [25e3, 3], [5e4, 4], [1e5, 5], [25e4, 7], [Infinity, 10]];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
   const num = n => Math.round(n).toLocaleString('en-US'), usd = n => '$' + num(n);
@@ -10,9 +13,10 @@
   const today = () => { const p = eastern(); return `${p.year}-${p.month}-${p.day}`; };
   const dayNo = d => Math.round((Date.parse(d) - Date.parse(LAUNCH)) / 864e5) + 1;
 
-  const pctOff = (g, p) => Math.abs(g - p) / p * 100;
-  const points = (g, p) => Math.max(0, Math.round(1000 - 20 * pctOff(g, p)));
-  const square = s => s >= 900 ? '🟩' : s >= 700 ? '🟨' : s >= 400 ? '🟧' : '⬛';
+  const points = (g, p) => TIERS.find(([max]) => Math.abs(g - p) <= max)[1];
+  const pts = n => n + (n === 1 ? ' point' : ' points');
+  const square = s => s <= 1 ? '🟩' : s <= 3 ? '🟨' : s <= 5 ? '🟧' : '⬛';
+  const playUrl = () => /(^|\.)claude/.test(location.hostname) ? ARTIFACT : location.origin + location.pathname;
 
   let mem = {};
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || mem; } catch { return mem; } };
@@ -22,9 +26,12 @@
   const total = () => guesses.reduce((t, g, i) => t + points(g, homes[i].price), 0);
   const persist = () => { const s = load(); s[date] = { guesses, score: guesses.length === COUNT ? total() : null }; save(s); };
 
+  // Stand-in picture for a real home that came without photos.
+  const drawing = h => ({ standIn: true, style: { Condo: 'flat', Townhouse: 'row' }[h.type] || 'ranch', setting: h.type === 'House' ? 'hills' : 'city', wall: '#c9b48f', roof: h.type === 'House' ? '#6b4a3a' : '#e0d5c0' });
+
   // A file for the day wins; otherwise rotate through the sample homes.
   async function getHomes(d) {
-    try { const r = await fetch(`daily/${d}.json`); if (r.ok) return { homes: (await r.json()).slice(0, COUNT), sample: false }; } catch { }
+    try { const r = await fetch(`daily/${d}.json`); if (r.ok) return { homes: (await r.json()).slice(0, COUNT).map(h => h.photos?.length || h.art ? h : { ...h, art: drawing(h) }), sample: false }; } catch { }
     const r = await fetch('homes.json'); if (!r.ok) throw Error('homes ' + r.status);
     const all = await r.json(), sets = Math.floor(all.length / COUNT), i = ((dayNo(d) - 1) % sets + sets) % sets;
     return { homes: all.slice(i * COUNT, i * COUNT + COUNT), sample: true };
@@ -34,17 +41,17 @@
   function picture() {
     const h = homes[shown], done = guesses.length > shown, n = h.photos?.length;
     $('art').innerHTML = n ? photo(h, view) : view ? Art.kitchen(h.art) : Art.outside(h.art, done && usd(h.price));
-    const names = n ? h.photos.map((_, i) => 'Photo ' + (i + 1)) : ['Outside', 'Kitchen'];
-    $('views').innerHTML = names.map((t, i) => `<button type="button" data-v="${i}" aria-pressed="${i === view}">${t}</button>`).join('');
+    const names = n ? h.photos.map((_, i) => 'Photo ' + (i + 1)) : h.art.standIn ? [] : ['Outside', 'Kitchen'];
+    $('views').innerHTML = !names.length ? '<span>Drawing, not the actual home</span>' : names.map((t, i) => `<button type="button" data-v="${i}" aria-pressed="${i === view}">${t}</button>`).join('');
     $('pic').classList.toggle('open', done);
   }
   function pips() {
     $('pips').innerHTML = homes.map((h, i) => `<li class="${i === shown ? 'now' : i < guesses.length ? 'done' : ''}"${i === shown ? ' aria-current="step"' : ''}>${i < guesses.length ? num(points(guesses[i], h.price)) : 'Home ' + (i + 1)}</li>`).join('');
   }
   function answer() {
-    const h = homes[shown], g = guesses[shown], off = pctOff(g, h.price), s = points(g, h.price);
-    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${num(s)} points</p><p>${g === h.price ? 'Exactly right.' : `You were ${off < 1 ? 'less than 1' : num(off)}% too ${g > h.price ? 'high' : 'low'}.`}</p>`;
-    $('next').textContent = shown === COUNT - 1 ? "See today's score" : 'Next home';
+    const h = homes[shown], g = guesses[shown], off = Math.abs(g - h.price), s = points(g, h.price);
+    $('out').innerHTML = `<div class="duo"><div><span>Asking price</span><b>${usd(h.price)}</b></div><div><span>Your guess</span><b>${usd(g)}</b></div></div><p class="big" style="margin:14px 0 6px">${pts(s)}</p><p>${g === h.price ? 'Exactly right.' : `You were ${usd(off)} too ${g > h.price ? 'high' : 'low'}.`}</p>`;
+    $('next').textContent = shown === COUNT - 1 ? "See today's total" : 'Next home';
   }
   function show(i, focus) {
     shown = i; view = 0;
@@ -68,11 +75,11 @@
   }
   function finish(focus) {
     shown = -1; pips();
-    $('game').hidden = true; $('end').hidden = false; $('copy').hidden = true; $('share').textContent = 'Copy result to share';
-    $('total').textContent = num(total()) + ' / 5,000';
-    $('list').innerHTML = homes.map((h, i) => { const s = points(guesses[i], h.price); return `<div class="res">${h.photos?.length ? photo(h, 0) : Art.outside(h.art, null, false)}<div><p><b>${esc(h.city)}</b></p><p><small>Asking ${usd(h.price)}. You said ${usd(guesses[i])}.</small></p><div class="bar"><i style="width:${s / 10}%"></i></div></div><b>${num(s)}</b></div>`; }).join('');
+    $('game').hidden = true; $('end').hidden = false; $('copy').hidden = true; $('share').textContent = 'Copy score and link';
+    $('total').textContent = pts(total());
+    $('list').innerHTML = homes.map((h, i) => { const s = points(guesses[i], h.price); return `<div class="res">${h.photos?.length ? photo(h, 0) : Art.outside(h.art, null, false)}<div><p><b>${esc(h.city)}</b></p><p><small>Asking ${usd(h.price)}. You said ${usd(guesses[i])}.</small></p></div><b>${pts(s)}</b></div>`; }).join('');
     const s = load(), scores = Object.values(s).map(d => d.score).filter(x => x != null);
-    $('stats').innerHTML = [['Days played', scores.length], ['Current streak', streak(s)], ['Average', num(scores.reduce((a, b) => a + b, 0) / (scores.length || 1))], ['Best', num(Math.max(0, ...scores))], ['Next homes in', '<span id="clock" style="all:unset"></span>']].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+    $('stats').innerHTML = [['Days played', scores.length], ['Current streak', streak(s)], ['Average', (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)], ['Best', Math.min(...scores)], ['Next homes in', '<span id="clock" style="all:unset"></span>']].map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
     tick();
     if (focus) { $('endh').focus({ preventScroll: true }); scrollTo(0, 0); }
   }
@@ -89,6 +96,7 @@
       const got = await getHomes(date);
       homes = got.homes; $('note').hidden = !got.sample;
       guesses = load()[date]?.guesses?.slice(0, COUNT) || [];
+      if (guesses.length === COUNT) persist(); // rescore days saved under older rules
       $('msg').hidden = true;
       $('day').textContent = `Day ${dayNo(date)}, ${new Date(date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`;
       guesses.length === COUNT ? finish() : show(guesses.length);
@@ -120,10 +128,11 @@
   $('next').onclick = () => shown === COUNT - 1 ? finish(true) : show(shown + 1, true);
   $('views').onclick = e => { const b = e.target.closest('button'); if (b) { view = +b.dataset.v; picture(); $('views').children[view].focus(); } };
   $('share').onclick = async () => {
-    const text = `Asking price, day ${dayNo(date)}: ${num(total())}/5,000\n${guesses.map((g, i) => square(points(g, homes[i].price))).join('')}`;
+    const text = `Asking price, day ${dayNo(date)}: ${pts(total())} (0 is perfect)\n${guesses.map((g, i) => square(points(g, homes[i].price))).join('')}\nCan you beat me? ${playUrl()}`;
     try { await navigator.clipboard.writeText(text); $('share').textContent = 'Copied'; }
     catch { $('copy').value = text; $('copy').hidden = false; $('copy').select(); }
   };
+  $('tiers').innerHTML = TIERS.map(([max, p]) => `<tr><td>${max === 0 ? 'Exactly right' : max === Infinity ? 'Further off' : 'Within ' + usd(max)}</td><td>${pts(p)}</td></tr>`).join('');
   $('how').onclick = () => $('help').showModal();
   $('shut').onclick = () => $('help').close();
   setInterval(tick, 1000);
