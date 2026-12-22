@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Asking price</title>
+<meta name="claude:search" content="A daily guessing game about home prices. Everyone gets the same five US home listings each day, sees the pictures, address, beds, baths and size, and guesses the hidden asking price for up to 5,000 points. Bright yellow yard-sign look with illustrated houses. Similar to Wordle or The Price Is Right for real estate.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd23e,#1f2a25);--ink:light-dark(#1b1a17,#f7f1df);--card:light-dark(#fffdf6,#2b3832);--line:light-dark(#d9d1bb,#46564e);--soft:light-dark(#5a5546,#c3cabb);--red:#cf2e1c;--redtext:light-dark(#b92413,#ff9482);--mute:light-dark(#efe8d3,#38473f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,"Trebuchet MS",sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+.wrap{max-width:1180px;margin:auto;padding:18px max(16px,3vw) 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-bottom:14px}
+h1{font-size:34px;font-weight:900;line-height:1.05;margin:0;letter-spacing:-.02em}
+header p{margin:0;flex:1 1 170px}
+h2{font-size:27px;font-weight:800;line-height:1.1;margin:0;outline:0}
+button{font:inherit;font-weight:800;min-height:46px;padding:8px 18px;border-radius:8px;border:2px solid var(--ink);background:none;color:inherit;cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:18px}
+button:hover{filter:brightness(1.08)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#pips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 14px;padding:0;list-style:none}
+#pips li{background:color-mix(in srgb,var(--ink) 14%,transparent);border-radius:5px;text-align:center;font-weight:800;padding:4px 2px 2px;font-size:14px}
+#pips .now{background:var(--ink);color:var(--bg)}#pips .done{background:var(--card)}
+#game{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);background:var(--card);border-radius:14px;overflow:hidden}
+#pic{position:relative;overflow:hidden;background:#a9d4e6;min-height:100%}
+#pic svg,#pic img{display:block;width:100%;height:100%;object-fit:cover;position:absolute;inset:0;overflow:visible}
+#views{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px}
+#views button{background:#fffdf6;color:#1b1a17;border-color:#fffdf6;min-height:44px;padding:6px 14px;font-size:15px}
+#views [aria-pressed=true]{background:#1b1a17;color:#fff;border-color:#1b1a17}
+#info{padding:22px 24px 24px;display:flex;flex-direction:column;gap:14px}
+#info p{margin:0}.where{color:var(--soft);margin-top:4px!important}
+#facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 12px;margin:0;border-block:2px solid var(--line);padding:12px 0}
+#facts dt{font-size:13px;color:var(--soft)}#facts dd{margin:0;font-weight:800;font-size:19px;line-height:1.2}
+form{display:grid;gap:8px;margin-top:auto}label{font-weight:800}
+.money{display:flex;align-items:center;border:2px solid var(--ink);border-radius:8px;padding-left:14px;font-size:27px;font-weight:800}
+.money:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.money input{font:inherit;border:0;background:none;color:inherit;width:100%;padding:8px 8px 4px 4px;outline:0}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--red)}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:-14px!important}
+#err{color:var(--redtext);font-weight:600}
+#ans{margin-top:auto;display:grid;gap:10px}
+.big{font-size:42px;font-weight:900;line-height:1}
+.duo{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.duo span,.stat span{display:block;font-size:14px;color:var(--soft)}.duo b{font-size:21px}
+#end{background:var(--card);border-radius:14px;padding:clamp(20px,4vw,40px)}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px}.top .big{font-size:clamp(48px,9vw,76px)}
+.res{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:2px solid var(--line)}
+.res svg,.res img{width:104px;height:66px;object-fit:cover;border-radius:6px;display:block}
+.res p{margin:0;line-height:1.35}.res small{font-size:14px;color:var(--soft)}.res>b{font-size:21px}
+.bar{height:8px;border-radius:4px;background:var(--mute);margin-top:5px}.bar i{display:block;height:100%;border-radius:4px;background:var(--red)}
+#list{margin:22px 0}.stats{display:flex;flex-wrap:wrap;gap:16px 36px;border-top:2px solid var(--line);padding-top:18px}.stat b{font-size:27px;line-height:1.1}
+#note{font-size:14px;margin:14px 0 0}
+dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);max-width:460px;width:calc(100% - 32px);padding:26px}dialog::backdrop{background:#0009}
+dialog li{margin-bottom:8px}dialog ul{padding-left:20px}
+textarea{width:100%;font:16px/1.5 inherit;margin-top:12px;height:90px}
+.cover{transition:transform .7s cubic-bezier(.6,0,.2,1);transform-box:fill-box;transform-origin:right}.open .cover{transform:scaleX(0)}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}}
+@media(max-width:820px){#game{grid-template-columns:minmax(0,1fr)}#pic{min-height:0;aspect-ratio:8/5}#info{padding:18px}}
+@media(max-width:480px){.res{grid-template-columns:72px minmax(0,1fr) auto;gap:4px 12px}.res svg,.res img{width:72px;height:52px}h2{font-size:24px}.wrap{padding-top:12px}h1{font-size:29px}#views button{padding:6px 11px;font-size:14px}}
+</style></head><body>
+<div class="wrap">
+<header><h1>Asking price</h1><p id="day">Five homes. One guess each.</p><button id="how" type="button">How to play</button></header>
+<ol id="pips" aria-label="Progress"></ol>
+<main>
+<section id="game" hidden>
+ <div id="pic"><div id="art"></div><div id="views" role="group" aria-label="Pictures"></div></div>
+ <div id="info">
+  <div><h2 id="addr" tabindex="-1"></h2><p class="where" id="where"></p></div>
+  <dl id="facts"></dl><p id="desc"></p>
+  <form id="form" novalidate>
+   <label for="guess">What are they asking?</label>
+   <div class="money"><span aria-hidden="true">$</span><input id="guess" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="err"></div>
+   <input type="range" id="slide" min="0" max="1000" value="500" aria-label="Guess slider">
+   <p class="ends" aria-hidden="true"><span>$50K</span><span>$700K</span><span>$10M</span></p>
+   <p id="err" role="alert" hidden></p>
+   <button class="go">Lock in guess</button>
+  </form>
+  <div id="ans" hidden><div id="out" role="status"></div><button class="go" id="next" type="button"></button></div>
+ </div>
+</section>
+<section id="end" hidden>
+ <div class="top"><div><h2 id="endh" tabindex="-1">Today's score</h2><div class="big" id="total"></div></div><button class="go" id="share" type="button">Copy result to share</button></div>
+ <textarea id="copy" readonly hidden aria-label="Result to copy"></textarea>
+ <div id="list"></div><div class="stats" id="stats"></div>
+</section>
+<p id="msg" role="status">Loading today's homes…</p>
+</main>
+<p id="note" hidden>Sample listings: the homes, addresses and prices are made up.</p>
+</div>
+<dialog id="help" aria-labelledby="hh"><h2 id="hh">How to play</h2>
+<ul><li>Everyone gets the same five homes each day.</li><li>Look at the pictures and details, then guess the asking price. You get one guess per home.</li><li>A perfect guess scores 1,000. You lose 20 points for every 1% you're off, so 50% off or worse scores zero.</li><li>New homes arrive at midnight Eastern.</li></ul>
+<button class="go" id="shut" type="button">Got it</button></dialog>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body></html>
