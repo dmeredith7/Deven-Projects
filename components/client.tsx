@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, useTransition, type InputHTMLAttributes } from "react";
 import { removePhoto, savePhoto, type FormState } from "@/app/actions";
 import { dayLabel, num } from "@/lib/format";
@@ -62,6 +63,74 @@ export function ConfirmButton({ action, hidden = {}, label, question }: {
       {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <button className="btn danger">{label}</button>
     </form>
+  );
+}
+
+const TABS = [
+  { href: "/", label: "Today", icon: "M4 19V9m8 10V5m8 14v-7" },
+  { href: "/year", label: "Year", icon: "M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4m8-5h4v1a4 4 0 0 1-4 4m-4 3v4m-4 3h8" },
+  { href: "/setup", label: "My sync", icon: "M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 14 4l2-2m0 5v-5h-5" },
+  { href: "/group", label: "Group", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7m-6 9a6 6 0 0 1 12 0m1-9a3 3 0 0 0 0-6m5 14a5 5 0 0 0-4-5" },
+];
+
+export function Tabs() {
+  const path = usePathname();
+  return (
+    <nav className="tabs" aria-label="Main">
+      {TABS.map((t) => (
+        <Link key={t.href} href={t.href} aria-current={path === t.href ? "page" : undefined}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden><path d={t.icon} /></svg>
+          {t.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A year on one screen: a row per month, a square per day. */
+export function YearGrid({ year, days, today, averages }: {
+  year: number; days: { day: string; steps: number }[]; today: string; averages: (number | null)[];
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const byDay = new Map(days.map((d) => [d.day, d.steps]));
+  const pick = (e: React.PointerEvent) => {
+    const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-day]");
+    if (cell?.dataset.day) setPicked(cell.dataset.day);
+  };
+  const steps = picked ? byDay.get(picked) : undefined;
+  return (
+    <div>
+      <p className="picked">
+        {picked ? <><strong>{dayLabel(picked)}</strong>: {steps === undefined ? "no data" : `${num(steps)} steps${steps >= GOAL ? ", goal hit" : ""}`}</>
+          : <span className="muted">Tap a square to see that day.</span>}
+      </p>
+      <div className="year" role="img" aria-label={`Every day of ${year}. The monthly numbers are in the table below.`} onPointerDown={pick} onPointerMove={pick}>
+        {MONTHS.map((name, m) => {
+          const prefix = `${year}-${String(m + 1).padStart(2, "0")}-`;
+          const length = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+          return (
+            <div key={name} className="month">
+              <span className="muted">{name}</span>
+              <div className="cells">
+                {Array.from({ length }, (_, i) => {
+                  const day = prefix + String(i + 1).padStart(2, "0");
+                  const n = byDay.get(day);
+                  const level = day > today ? "later" : n === undefined ? "none" : n >= GOAL ? "hit" : n >= GOAL / 2 ? "half" : "low";
+                  return <i key={day} data-day={day > today ? undefined : day} className={`${level}${day === picked ? " on" : ""}`} />;
+                })}
+              </div>
+              <span className="num">{averages[m] === null ? "" : num(averages[m]!)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="key">
+        <span><i className="hit" />8,000 or more</span><span><i className="half" />4,000 to 7,999</span><span><i className="low" />Under 4,000</span><span><i className="none" />No data</span>
+      </p>
+      <p className="muted small">The number beside each month is the daily average.</p>
+    </div>
   );
 }
 

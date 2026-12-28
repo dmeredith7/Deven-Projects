@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, computeStats, parseCount, parseSamples, parseSync, todayIn } from "../lib/steps.ts";
+import { addDays, computeStats, computeYear, parseCount, parseSamples, parseSync, todayIn } from "../lib/steps.ts";
 
 const T = "2026-12-28";
 const days = (...steps: number[]) => steps.map((s, i) => ({ day: addDays(T, i - steps.length + 1), steps: s }));
@@ -81,4 +81,14 @@ test("sample lists that don't line up, or have no time, are refused", () => {
   assert.equal(parseSamples({ ...samples(["09:00", "09:10", 5, "a"]), sources: "" }, T).ok, false);
   assert.equal(parseSamples({ starts: T, ends: T, values: "5", sources: "a" }, T).ok, false);
   assert.equal(parseSamples({ starts: "", ends: "", values: "", sources: "" }, T).ok, false);
+});
+
+test("a year only counts its own days, from the first one recorded", () => {
+  const all = [{ day: "2025-12-31", steps: 20000 }, { day: "2026-12-25", steps: 9000 }, { day: "2026-12-27", steps: 7000 }, { day: T, steps: 8000 }];
+  const y = computeYear(all, 2026, T);
+  assert.deepEqual([y.total, y.goalDays, y.days, y.average], [24000, 2, 4, 8000]);
+  assert.deepEqual(y.best, { day: "2026-12-25", steps: 9000 });
+  assert.deepEqual(y.months[11], { month: 12, total: 24000, average: 8000, goalDays: 2 });
+  assert.deepEqual([computeYear(all, 2025, T).days, computeYear(all, 2025, T).average], [1, 20000]);
+  assert.deepEqual([computeYear([], 2026, T).days, computeYear([], 2026, T).best], [0, null]);
 });

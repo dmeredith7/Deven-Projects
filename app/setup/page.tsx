@@ -95,7 +95,7 @@ export default async function SetupPage() {
         <ol className="steps">
           <li>In Shortcuts, open <b>Automation</b> and tap <b>+</b>.</li>
           <li>Choose <b>App</b>, pick one you open every day, and keep <b>Is Opened</b> on.</li>
-          <li>Choose <b>Run Immediately</b>, tap Next, and pick the 8K Club Shortcut.</li>
+          <li>Choose <b>Run Immediately</b>, tap Next, and pick the 8K Club Shortcut. If your iPhone shows a “When … is Opened” box instead, search for <b>Run Shortcut</b>, add it, and pick 8K Club there.</li>
           <li>Optional: add a second one with <b>Time of Day</b>, at a time you’re usually on your phone in the evening.</li>
         </ol>
         <p className="muted small" style={{ marginTop: ".75rem" }}>Missed a day? The next sync sends the past week again and fills it in. If you wear an Apple Watch and carry your iPhone, steps they both recorded count once.</p>

@@ -190,3 +190,37 @@ export function computeStats(days: Day[], today: string, recentDays = 30): Stats
     recent: window(recentDays),
   };
 }
+
+export type YearStats = {
+  total: number;
+  goalDays: number;
+  /** Days from the first recorded day of the year up to today or December 31. */
+  days: number;
+  average: number | null;
+  best: Day | null;
+  months: { month: number; total: number; average: number | null; goalDays: number }[];
+};
+
+/** One calendar year. Today counts toward totals and goal days, but not averages, until it is over. */
+export function computeYear(all: Day[], year: number, today: string): YearStats {
+  const days = all.filter((d) => d.day.startsWith(`${year}-`) && d.day <= today).sort((a, b) => a.day.localeCompare(b.day));
+  const sum = (list: Day[]) => list.reduce((n, d) => n + d.steps, 0);
+  const average = (list: Day[]) => {
+    const finished = list.filter((d) => d.day !== today);
+    return finished.length ? Math.round(sum(finished) / finished.length) : null;
+  };
+  const goalDays = (list: Day[]) => list.filter((d) => d.steps >= GOAL).length;
+  const last = `${year}-12-31` < today ? `${year}-12-31` : today;
+
+  return {
+    total: sum(days),
+    goalDays: goalDays(days),
+    days: days.length ? (Date.parse(last) - Date.parse(days[0].day)) / 86400_000 + 1 : 0,
+    average: average(days),
+    best: days.reduce<Day | null>((b, d) => (!b || d.steps > b.steps ? d : b), null),
+    months: Array.from({ length: 12 }, (_, i) => {
+      const list = days.filter((d) => Number(d.day.slice(5, 7)) === i + 1);
+      return { month: i + 1, total: sum(list), average: average(list), goalDays: goalDays(list) };
+    }),
+  };
+}
