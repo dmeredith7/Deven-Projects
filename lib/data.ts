@@ -1,0 +1,40 @@
+import "server-only";
+import { headers } from "next/headers";
+import { query } from "./db";
+import { computeStats, todayIn, type Day, type Stats } from "./steps.ts";
+
+type Member = { id: number; username: string; name: string; time_zone: string; is_owner: boolean; last_sync: Date | null };
+export type Participant = Member & { stats: Stats };
+
+const DAYS = `select user_id, to_char(day, 'YYYY-MM-DD') as day, steps from steps`;
+const MEMBER = "select id, username, name, time_zone, is_owner, last_sync from users";
+
+export async function getParticipants(): Promise<Participant[]> {
+  const [members, rows] = await Promise.all([query<Member>(MEMBER), query<Day & { user_id: number }>(DAYS)]);
+  return members
+    .map((m) => ({ ...m, stats: computeStats(rows.filter((r) => r.user_id === m.id), todayIn(m.time_zone), 7) }))
+    .sort((a, b) => (b.stats.today ?? -1) - (a.stats.today ?? -1) || a.name.localeCompare(b.name));
+}
+
+export async function getParticipant(username: string): Promise<Participant | null> {
+  const [m] = await query<Member>(`${MEMBER} where username = $1`, [username.toLowerCase()]);
+  if (!m) return null;
+  const rows = await query<Day>(`${DAYS} where user_id = $1`, [m.id]);
+  return { ...m, stats: computeStats(rows, todayIn(m.time_zone), 30) };
+}
+
+export async function getSetting(key: "invite_code" | "shortcut_url"): Promise<string | null> {
+  const [row] = await query<{ value: string }>("select value from settings where key = $1", [key]);
+  return row?.value ?? null;
+}
+
+export async function hasUsers(): Promise<boolean> {
+  return (await query("select 1 from users limit 1")).length > 0;
+}
+
+export async function siteUrl(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
