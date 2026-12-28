@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, computeStats, parseCount, parseSync, todayIn } from "../lib/steps.ts";
+import { addDays, computeStats, parseCount, parseSamples, parseSync, todayIn } from "../lib/steps.ts";
 
 const T = "2026-12-28";
 const days = (...steps: number[]) => steps.map((s, i) => ({ day: addDays(T, i - steps.length + 1), steps: s }));
@@ -50,4 +50,35 @@ test("today follows the person's own time zone", () => {
   const now = new Date("2026-12-28T03:00:00Z");
   assert.equal(todayIn("America/New_York", now), "2026-12-27");
   assert.equal(todayIn("Europe/London", now), "2026-12-28");
+});
+
+const samples = (...rows: [string, string, number, string][]) => ({
+  starts: rows.map((r) => `${T}T${r[0]}:00-05:00`).join("\n"), ends: rows.map((r) => `${T}T${r[1]}:00-05:00`).join("\n"),
+  values: rows.map((r) => r[2]).join("\n"), sources: rows.map((r) => r[3]).join("\n"),
+});
+const totalOf = (...rows: [string, string, number, string][]) => {
+  const r = parseSamples(samples(...rows), T);
+  assert.ok(r.ok, r.ok ? "" : r.error);
+  return r.days[0].steps;
+};
+
+test("a walk recorded by watch and phone counts once, using the watch", () => {
+  assert.equal(totalOf(["09:00", "09:30", 3300, "Dee's iPhone"], ["09:00", "09:30", 3000, "Dee's Apple\u00a0Watch"]), 3000);
+});
+
+test("phone steps count when the watch was off, in full or in part", () => {
+  assert.equal(totalOf(["09:00", "09:30", 3000, "Watch"], ["12:00", "12:10", 900, "iPhone"]), 3900);
+  assert.equal(totalOf(["09:00", "09:30", 3000, "Watch"], ["09:15", "09:45", 2000, "iPhone"]), 4000);
+});
+
+test("one device adds up plainly, and samples are filed under their own day", () => {
+  assert.equal(totalOf(["09:00", "09:10", 500, "iPhone"], ["10:00", "10:00", 7, "iPhone"]), 507);
+  const r = parseSamples({ starts: "2026-12-26 23:00:00\n2026-12-27 08:00:00\n2026-12-28 08:00:00", ends: "2026-12-26 23:05:00\n2026-12-27 08:05:00\n2026-12-28 08:05:00", values: "1\n2\n3", sources: "a\na\na" }, T);
+  assert.deepEqual(r, { ok: true, days: [{ day: "2026-12-27", steps: 2 }, { day: T, steps: 3 }] });
+});
+
+test("sample lists that don't line up, or have no time, are refused", () => {
+  assert.equal(parseSamples({ ...samples(["09:00", "09:10", 5, "a"]), sources: "" }, T).ok, false);
+  assert.equal(parseSamples({ starts: T, ends: T, values: "5", sources: "a" }, T).ok, false);
+  assert.equal(parseSamples({ starts: "", ends: "", values: "", sources: "" }, T).ok, false);
 });

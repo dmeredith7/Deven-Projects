@@ -1,6 +1,6 @@
 import { query, transaction } from "@/lib/db";
 import { num } from "@/lib/format";
-import { GOAL, parseSync, todayIn } from "@/lib/steps";
+import { GOAL, parseSamples, parseSync, todayIn } from "@/lib/steps";
 
 // Replies are plain sentences because the Shortcut shows them as a notification.
 const reply = (message: string, status = 200) =>
@@ -8,15 +8,17 @@ const reply = (message: string, status = 200) =>
 
 export async function POST(req: Request) {
   const text = await req.text();
-  if (text.length > 20_000) return reply("Too much data. In Find Health Samples, set Group By to Day.", 413);
+  if (text.length > 2_000_000) return reply("Too much data. In Find Health Samples, use the last 7 days.", 413);
 
-  let body: { code?: unknown; steps?: unknown } | null;
+  let body: Record<string, unknown> | null;
   try {
     body = JSON.parse(text);
+    // iPhone keyboards capitalize field names, so "Code" has to work as well as "code".
+    if (body && typeof body === "object") body = Object.fromEntries(Object.entries(body).map(([k, v]) => [k.trim().toLowerCase(), v]));
   } catch {
     body = null;
   }
-  if (!body || typeof body !== "object") return reply("The Shortcut's Request Body should be JSON with code and steps.", 400);
+  if (!body || typeof body !== "object") return reply("The Shortcut's Request Body should be JSON.", 400);
 
   const code = typeof body.code === "string" ? body.code.trim() : "";
   const [user] = await query<{ id: number; time_zone: string }>("select id, time_zone from users where sync_code = $1", [code]);
@@ -24,7 +26,10 @@ export async function POST(req: Request) {
 
   const today = todayIn(user.time_zone);
   // A field holding a single number can arrive as a number rather than text.
-  const parsed = parseSync(typeof body.steps === "number" ? String(body.steps) : body.steps, today);
+  // Shortcuts made before samples were sent one by one still send daily totals in "steps".
+  const parsed = "starts" in body
+    ? parseSamples({ starts: body.starts, ends: body.ends, values: body.values, sources: body.sources }, today)
+    : parseSync(typeof body.steps === "number" ? String(body.steps) : body.steps, today);
   if (!parsed.ok) return reply(parsed.error, 400);
 
   await transaction(async (c) => {

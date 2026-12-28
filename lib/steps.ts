@@ -2,6 +2,7 @@
 
 export const GOAL = 8000;
 const MAX_STEPS = 200_000;
+const NO_STEPS = "No steps arrived. Unlock your iPhone and check that the Shortcut is allowed to read Steps in Health.";
 
 export type Day = { day: string; steps: number };
 
@@ -44,7 +45,7 @@ export function parseSync(input: unknown, today: string): ParseResult {
   const text = Array.isArray(input) ? input.join("\n") : typeof input === "string" ? input : "";
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length === 0) {
-    return { ok: false, error: "No steps arrived. Unlock your iPhone and check that the Shortcut is allowed to read Steps in Health." };
+    return { ok: false, error: NO_STEPS };
   }
 
   const totals = new Map<string, number>();
@@ -57,16 +58,90 @@ export function parseSync(input: unknown, today: string): ParseResult {
     if (totals.has(m[1])) {
       return { ok: false, error: "Got several entries for one day. In Find Health Samples, set Group By to Day." };
     }
-    if (steps > MAX_STEPS) return { ok: false, error: `${steps} steps on ${m[1]} is too many to be right.` };
-    // One day of slack: the phone may be a time zone ahead of the profile.
-    if (m[1] > addDays(today, 1) || m[1] < addDays(today, -60)) {
-      return { ok: false, error: `${m[1]} is outside the last 60 days.` };
-    }
     totals.set(m[1], steps);
   }
 
+  return finish(totals, today);
+}
+
+/** Checks the totals and drops the earliest, partial day. */
+function finish(totals: Map<string, number>, today: string): ParseResult {
+  for (const [day, steps] of totals) {
+    if (steps > MAX_STEPS) return { ok: false, error: `${steps} steps on ${day} is too many to be right.` };
+    // One day of slack: the phone may be a time zone ahead of the profile.
+    if (day > addDays(today, 1) || day < addDays(today, -60)) return { ok: false, error: `${day} is outside the last 60 days.` };
+  }
   const days = [...totals].map(([day, steps]) => ({ day, steps })).sort((a, b) => a.day.localeCompare(b.day));
   return { ok: true, days: days.length > 1 ? days.slice(1) : days };
+}
+
+export type RawSamples = { starts: unknown; ends: unknown; values: unknown; sources: unknown };
+type Sample = { day: string; start: number; end: number; steps: number };
+
+const MAX_SAMPLES = 10_000;
+const list = (v: unknown): string[] =>
+  (Array.isArray(v) ? v.join("\n") : String(v ?? "")).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+/** Reads the phone's local clock time. Any UTC offset is ignored, because days are local days. */
+function parseTime(raw: string): { day: string; ms: number } | null {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?/.exec(raw);
+  if (!m || !isRealDate(m[1])) return null;
+  const ms = Date.parse(`${m[1]}T${m[2]}${m[3] ?? ":00"}Z`);
+  return Number.isNaN(ms) ? null : { day: m[1], ms };
+}
+
+/**
+ * Totals ungrouped samples the way the Health app does. An iPhone and an Apple Watch both record
+ * the same walk, so a device only counts for time no higher-priority device already covered.
+ * The watch comes first, then whichever device recorded the most.
+ */
+export function parseSamples(raw: RawSamples, today: string): ParseResult {
+  const [starts, ends, values, sources] = [raw.starts, raw.ends, raw.values, raw.sources].map(list);
+  if (starts.length === 0) return { ok: false, error: NO_STEPS };
+  if (starts.length > MAX_SAMPLES) return { ok: false, error: "Too much data. In Find Health Samples, use the last 7 days." };
+  if ([ends, values, sources].some((l) => l.length !== starts.length)) {
+    return { ok: false, error: `The lists don't match: ${starts.length} starts, ${ends.length} ends, ${values.length} values, ${sources.length} sources.` };
+  }
+
+  const bySource = new Map<string, Sample[]>();
+  for (let i = 0; i < starts.length; i++) {
+    const start = parseTime(starts[i]);
+    const end = parseTime(ends[i]);
+    if (!start || !end) return { ok: false, error: `Couldn't read the time "${(start ? ends : starts)[i].slice(0, 40)}". Set the Date Format to ISO 8601 with the time included.` };
+    const steps = parseCount(values[i]);
+    if (steps === null) return { ok: false, error: `Couldn't read "${values[i].slice(0, 40)}" as a number of steps.` };
+    const samples = bySource.get(sources[i]) ?? [];
+    samples.push({ day: start.day, start: start.ms, end: Math.max(start.ms, end.ms), steps });
+    bySource.set(sources[i], samples);
+  }
+
+  const total = (samples: Sample[]) => samples.reduce((n, x) => n + x.steps, 0);
+  const isWatch = (name: string) => Number(/watch/i.test(name));
+  const ranked = [...bySource].sort(([an, a], [bn, b]) => isWatch(bn) - isWatch(an) || total(b) - total(a));
+
+  const totals = new Map<string, number>();
+  let covered: [number, number][] = []; // sorted, never overlapping
+  for (const [, samples] of ranked) {
+    for (const x of samples) {
+      let share: number;
+      if (x.end === x.start) {
+        share = covered.some(([from, to]) => from <= x.start && x.start < to) ? 0 : 1;
+      } else {
+        const overlap = covered.reduce((n, [from, to]) => n + Math.max(0, Math.min(to, x.end) - Math.max(from, x.start)), 0);
+        share = 1 - overlap / (x.end - x.start);
+      }
+      totals.set(x.day, (totals.get(x.day) ?? 0) + x.steps * share);
+    }
+    const merged: [number, number][] = [];
+    for (const [from, to] of [...covered, ...samples.map((x): [number, number] => [x.start, x.end])].sort((a, b) => a[0] - b[0])) {
+      const last = merged.at(-1);
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else merged.push([from, to]);
+    }
+    covered = merged;
+  }
+  for (const [day, steps] of totals) totals.set(day, Math.round(steps));
+  return finish(totals, today);
 }
 
 export type Stats = {

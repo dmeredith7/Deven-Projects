@@ -51,23 +51,19 @@ export default async function SetupPage() {
                 <ul>
                   <li>Type is <b>Steps</b></li>
                   <li>Start Date is in the last <b>7 days</b></li>
-                  <li>Group By: <b>Day</b></li>
+                  <li>Group By: <b>None</b></li>
                 </ul>
               </li>
-              <li><b>Repeat with Each</b>, using the Health Samples.</li>
-              <li>Inside the repeat, another <b>Text</b> with two variables and one space between them:
-                <ul>
-                  <li><b>Repeat Item</b>: tap it, choose <b>Start Date</b>, Date Format <b>Custom</b>, and type <code>yyyy-MM-dd</code></li>
-                  <li><b>Repeat Item</b> again: tap it and choose <b>Value</b></li>
-                </ul>
-              </li>
-              <li>After End Repeat, <b>Get Contents of URL</b>:
+              <li><b>Get Contents of URL</b>:
                 <CopyText text={`${site}/api/sync`} />
                 <ul>
                   <li>Method: <b>POST</b></li>
-                  <li>Request Body: <b>JSON</b>, with two Text fields</li>
+                  <li>Request Body: <b>JSON</b>, with five Text fields</li>
                   <li><code>code</code>: the first Text action</li>
-                  <li><code>steps</code>: <b>Repeat Results</b></li>
+                  <li><code>starts</code>: <b>Health Samples</b>, then tap it and choose <b>Start Date</b>, Date Format <b>ISO 8601</b>, with the time included</li>
+                  <li><code>ends</code>: the same, with <b>End Date</b></li>
+                  <li><code>values</code>: Health Samples, <b>Value</b></li>
+                  <li><code>sources</code>: Health Samples, <b>Source</b></li>
                 </ul>
               </li>
               <li><b>Show Notification</b>, showing Contents of URL.</li>
@@ -101,7 +97,7 @@ export default async function SetupPage() {
           <li>Choose <b>Run Immediately</b>, tap Next, and pick the 8K Club Shortcut.</li>
           <li>Optional: add a second one with <b>Time of Day</b>, at a time you’re usually on your phone in the evening.</li>
         </ol>
-        <p className="muted small" style={{ marginTop: ".75rem" }}>Missed a day? The next sync sends the past week again and fills it in. Apple Watch steps are included.</p>
+        <p className="muted small" style={{ marginTop: ".75rem" }}>Missed a day? The next sync sends the past week again and fills it in. If you wear an Apple Watch and carry your iPhone, steps they both recorded count once.</p>
       </section>
     </Shell>
   );

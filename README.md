@@ -16,8 +16,12 @@ A private step challenge for family and friends: 8,000 steps a day. Each person 
 The Shortcut posts to `/api/sync`:
 
 ```json
-{ "code": "a person's sync code", "steps": "2026-12-27 9200\n2026-12-28 6412" }
+{ "code": "a person's sync code", "starts": "2026-12-28T09:00:00-05:00\n...", "ends": "...", "values": "812\n...", "sources": "Dee's Apple Watch\n..." }
 ```
+
+Each list has one line per Health sample. An iPhone and an Apple Watch both record the same walk, so the app counts the watch first and adds other devices only for times it didn't cover. The total should be close to the Health app's, but may not match it exactly.
+
+Older Shortcuts send `"steps": "2026-12-28 6412"` (one line per day) instead. That still works, but it double counts for people who use both devices.
 
 - Each sync replaces the totals for the days it sends, so missed days and late Apple Watch data fix themselves.
 - The earliest day is ignored when several are sent, because "last 7 days" starts partway through it.
