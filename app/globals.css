@@ -1,4 +1,4 @@
-/* A running track: brick lanes, infield green, white lines. */
+/* Running-track colors: brick and infield green. */
 :root {
   color-scheme: light dark;
   --page: #eff3f0; --surface: #ffffff; --ink: #14211b; --muted: #55635b; --line: #d8e0db;
@@ -62,15 +62,6 @@ a { color: var(--link); }
 .hero .ring { --ring: rgb(255 255 255 / .28); --hit: #fff; --going: #ffc78f; }
 .hero .ring .avatar { border-color: var(--brick); }
 .hero :focus-visible, .hero .btn.file:focus-within { outline-color: #fff; }
-.track { position: relative; margin: 2.25rem 0 .25rem; }
-.track .lane { position: absolute; left: -1.25rem; right: -1.25rem; border-top: 2px solid var(--brick-line); }
-.track .finish { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; background: repeating-conic-gradient(#fff 0 25%, #2a1410 0 50%) 0 0 / 12px 12px; }
-.track .finish span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font: 700 1.125rem/1.5 "Barlow Condensed", "Arial Narrow", sans-serif; }
-.track .runner { position: absolute; animation: run .9s cubic-bezier(.2, .8, .2, 1) backwards; }
-.track .runner .avatar { box-shadow: 0 0 0 2px #fff; }
-.track p { position: absolute; inset: 0; display: grid; align-items: center; padding-right: 30%; }
-@keyframes run { from { left: 0; } }
-@media (prefers-reduced-motion: reduce) { .track .runner { animation: none; } }
 .welcome { border-radius: 0; padding: calc(1.5rem + env(safe-area-inset-top)) 1rem 1.75rem; background: repeating-linear-gradient(to top, transparent 0 14px, var(--brick-line) 14px 16px) bottom / 100% 48px no-repeat, var(--brick); padding-bottom: 4.5rem; }
 .welcome > div { max-width: 24rem; margin: auto; }
 .welcome .brand { color: #fff; display: block; padding: 0 0 .5rem; }

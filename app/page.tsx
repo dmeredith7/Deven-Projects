@@ -2,7 +2,6 @@ import Link from "next/link";
 import { RingAvatar } from "@/components/avatar";
 import { AutoRefresh } from "@/components/client";
 import { Shell } from "@/components/shell";
-import { Track } from "@/components/track";
 import { requireUser } from "@/lib/auth";
 import { getParticipants, type Participant } from "@/lib/data";
 import { ago, dayLabel, num } from "@/lib/format";
@@ -19,7 +18,6 @@ export default async function Dashboard() {
       <section className="hero">
         <p>{dayLabel(todayIn(me.time_zone), { weekday: "long", month: "long", day: "numeric" })}</p>
         <h1>{done} of {people.length} hit {num(GOAL)} today</h1>
-        <Track people={people} />
       </section>
       {!me.last_sync && (
         <div className="panel">
