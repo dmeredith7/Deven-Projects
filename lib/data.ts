@@ -33,6 +33,11 @@ export async function hasUsers(): Promise<boolean> {
 }
 
 export async function siteUrl(): Promise<string> {
+  // Each Vercel deployment also has its own address, which goes stale and may ask for a Vercel
+  // login. Links people keep must use the permanent one, whichever address this page was opened on.
+  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
