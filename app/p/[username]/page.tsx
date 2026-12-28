@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AutoRefresh, StepChart } from "@/components/client";
+import { Avatar } from "@/components/avatar";
+import { AutoRefresh, PhotoPicker, StepChart } from "@/components/client";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
 import { getParticipant } from "@/lib/data";
@@ -11,7 +12,7 @@ import { GOAL } from "@/lib/steps";
 export const metadata: Metadata = { title: "Participant" };
 
 export default async function PersonPage({ params }: { params: Promise<{ username: string }> }) {
-  await requireUser();
+  const me = await requireUser();
   const p = await getParticipant((await params).username);
   if (!p) notFound();
   const s = p.stats;
@@ -23,8 +24,14 @@ export default async function PersonPage({ params }: { params: Promise<{ usernam
       <AutoRefresh />
       <div>
         <Link href="/">← Everyone</Link>
-        <h1 style={{ marginTop: ".5rem" }}>{p.name}</h1>
-        <p className="muted small" style={{ margin: 0 }}>{ago(p.last_sync)}</p>
+        <div className="who" style={{ marginTop: ".5rem" }}>
+          <Avatar person={p} size={72} />
+          <div>
+            <h1>{p.name}</h1>
+            <p className="muted small" style={{ margin: 0 }}>{ago(p.last_sync)}</p>
+          </div>
+        </div>
+        {p.id === me.id && <PhotoPicker hasPhoto={p.photo !== null} />}
       </div>
       <section className="panel" aria-label="Today">
         <div className="hero num">{s.today === null ? "–" : num(s.today)}</div>

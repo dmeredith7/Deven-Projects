@@ -19,6 +19,11 @@ create table if not exists steps (
   updated_at timestamptz not null default now(),
   primary key (user_id, day)
 );
+create table if not exists photos (
+  user_id integer primary key references users(id) on delete cascade,
+  image bytea not null,
+  updated_at timestamptz not null default now()
+);
 create table if not exists sessions (
   token_hash text primary key,
   user_id integer not null references users(id) on delete cascade,

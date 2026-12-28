@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { endSession, hashPassword, randomCode, randomToken, requireOwner, sha256, startSession, verifyPassword } from "@/lib/auth";
+import { endSession, hashPassword, randomCode, randomToken, requireOwner, requireUser, sha256, startSession, verifyPassword } from "@/lib/auth";
 import { siteUrl } from "@/lib/data";
 import { query, SIGNUP_LOCK, transaction } from "@/lib/db";
 
@@ -102,6 +102,28 @@ export async function resetPassword(_: FormState, f: FormData): Promise<FormStat
   if (!userId) return { error: "This reset link has expired or was already used. Ask for a new one." };
   await startSession(userId);
   redirect("/");
+}
+
+const MAX_PHOTO_BYTES = 200_000;
+
+/** The browser has already cropped and shrunk the picture to a small JPEG. */
+export async function savePhoto(f: FormData): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const file = f.get("photo");
+  if (!(file instanceof Blob) || file.size === 0 || file.size > MAX_PHOTO_BYTES) return { error: "That photo couldn't be used. Try another." };
+  const image = Buffer.from(await file.arrayBuffer());
+  if (image.readUIntBE(0, 3) !== 0xffd8ff) return { error: "That photo couldn't be used. Try another." };
+  await query(
+    `insert into photos (user_id, image) values ($1, $2)
+     on conflict (user_id) do update set image = excluded.image, updated_at = now()`, [user.id, image]);
+  revalidatePath("/", "layout");
+  return {};
+}
+
+export async function removePhoto() {
+  const user = await requireUser();
+  await query("delete from photos where user_id = $1", [user.id]);
+  revalidatePath("/", "layout");
 }
 
 export async function createResetLink(_: FormState, f: FormData): Promise<FormState> {

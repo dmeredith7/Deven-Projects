@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState, type InputHTMLAttributes } from "react";
-import type { FormState } from "@/app/actions";
+import { useActionState, useEffect, useState, useTransition, type InputHTMLAttributes } from "react";
+import { removePhoto, savePhoto, type FormState } from "@/app/actions";
 import { dayLabel, num } from "@/lib/format";
 import { GOAL } from "@/lib/steps";
 
@@ -62,6 +62,58 @@ export function ConfirmButton({ action, hidden = {}, label, question }: {
       {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <button className="btn danger">{label}</button>
     </form>
+  );
+}
+
+/** Crops to a centered square and shrinks it. Redrawing also drops hidden data such as where it was taken. */
+async function shrink(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+    return await new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error("no image"))), "image/jpeg", 0.85));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function PhotoPicker({ hasPhoto }: { hasPhoto: boolean }) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const pick = (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setError("");
+    start(async () => {
+      try {
+        const data = new FormData();
+        data.set("photo", await shrink(file), "photo.jpg");
+        setError((await savePhoto(data)).error ?? "");
+      } catch {
+        setError("That photo couldn't be opened. Try another.");
+      }
+    });
+  };
+  return (
+    <div>
+      <div className="actions">
+        <label className="btn plain file">
+          {pending ? "Saving…" : hasPhoto ? "Change photo" : "Add a photo"}
+          <input type="file" accept="image/*" className="sr" disabled={pending} onChange={(e) => pick(e.currentTarget)} />
+        </label>
+        {hasPhoto && <button type="button" className="btn plain" disabled={pending} onClick={() => start(() => removePhoto())}>Remove</button>}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
   );
 }
 

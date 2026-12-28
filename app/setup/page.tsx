@@ -28,9 +28,10 @@ export default async function SetupPage() {
         <section className="panel">
           <h2>Add the Shortcut</h2>
           <ol className="steps">
+            <li>In iPhone Settings, go to <b>Apps</b>, <b>Shortcuts</b>, <b>Advanced</b>, and turn on <b>Allow Sharing Large Amounts of Data</b>.</li>
             <li>Copy your sync code above.</li>
             <li><a href={shortcut}>Get the Shortcut</a>, and paste your code when it asks.</li>
-            <li>Open the Shortcuts app and tap it once. Allow access to Steps, and allow it to connect to this site. You should get a message with today’s steps.</li>
+            <li>Open the Shortcuts app and tap it once. Allow access to Steps, and choose <b>Always Allow</b> for this site. You should get a message with today’s steps.</li>
           </ol>
         </section>
       ) : !me.is_owner && (

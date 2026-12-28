@@ -3,11 +3,14 @@ import { headers } from "next/headers";
 import { query } from "./db";
 import { computeStats, todayIn, type Day, type Stats } from "./steps.ts";
 
-type Member = { id: number; username: string; name: string; time_zone: string; is_owner: boolean; last_sync: Date | null };
+type Member = { id: number; username: string; name: string; time_zone: string; is_owner: boolean; last_sync: Date | null; photo: string | null };
 export type Participant = Member & { stats: Stats };
 
 const DAYS = `select user_id, to_char(day, 'YYYY-MM-DD') as day, steps from steps`;
-const MEMBER = "select id, username, name, time_zone, is_owner, last_sync from users";
+const MEMBER = `
+  select u.id, u.username, u.name, u.time_zone, u.is_owner, u.last_sync,
+         (extract(epoch from p.updated_at) * 1000)::bigint::text as photo
+  from users u left join photos p on p.user_id = u.id`;
 
 export async function getParticipants(): Promise<Participant[]> {
   const [members, rows] = await Promise.all([query<Member>(MEMBER), query<Day & { user_id: number }>(DAYS)]);
@@ -17,7 +20,7 @@ export async function getParticipants(): Promise<Participant[]> {
 }
 
 export async function getParticipant(username: string): Promise<Participant | null> {
-  const [m] = await query<Member>(`${MEMBER} where username = $1`, [username.toLowerCase()]);
+  const [m] = await query<Member>(`${MEMBER} where u.username = $1`, [username.toLowerCase()]);
   if (!m) return null;
   const rows = await query<Day>(`${DAYS} where user_id = $1`, [m.id]);
   return { ...m, stats: computeStats(rows, todayIn(m.time_zone), 30) };

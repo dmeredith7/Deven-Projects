@@ -100,3 +100,9 @@ ol.steps ul { padding-left: 1.125rem; margin: .25rem 0 0; }
 .members > li { padding: .875rem 0; border-top: 1px solid var(--line); }
 .members > li:first-child { border-top: 0; padding-top: 0; }
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
+
+.avatar { flex: none; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--track); color: var(--ink); font-weight: 650; line-height: 1; }
+.who { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.row.middle { align-items: center; }
+.btn.file { position: relative; }
+.btn.file:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }

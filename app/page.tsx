@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Avatar } from "@/components/avatar";
 import { AutoRefresh } from "@/components/client";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/auth";
@@ -39,8 +40,8 @@ function Row({ p, mine }: { p: Participant; mine: boolean }) {
   const weekHits = recent.filter((d) => (d.steps ?? 0) >= GOAL).length;
   return (
     <Link href={`/p/${p.username}`} className="person">
-      <div className="row">
-        <span className="name">{p.name}{mine && <span className="muted"> (you)</span>}</span>
+      <div className="row middle">
+        <span className="who"><Avatar person={p} size={40} /><span className="name">{p.name}{mine && <span className="muted"> (you)</span>}</span></span>
         <span className="num">{today === null ? <span className="muted">–<span className="sr">no steps yet</span></span> : num(today)}</span>
       </div>
       <div className={hit ? "meter done" : "meter"} aria-hidden><span style={{ width: `${Math.min(100, ((today ?? 0) / GOAL) * 100)}%` }} /></div>
