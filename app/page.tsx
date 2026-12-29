@@ -35,9 +35,10 @@ export default async function Dashboard() {
 }
 
 function Row({ p, mine }: { p: Participant; mine: boolean }) {
-  const { today, streak, recent } = p.stats;
+  const { today, streak, week } = p.stats;
+  const date = todayIn(p.time_zone);
   const hit = (today ?? 0) >= GOAL;
-  const weekHits = recent.filter((d) => (d.steps ?? 0) >= GOAL).length;
+  const weekHits = week.filter((d) => (d.steps ?? 0) >= GOAL).length;
   return (
     <Link href={`/p/${p.username}`} className="person">
       <RingAvatar person={p} steps={today} size={44} />
@@ -51,10 +52,10 @@ function Row({ p, mine }: { p: Participant; mine: boolean }) {
           <span className="muted">{streak > 0 ? `${streak}-day streak` : "No streak"}</span>
         </div>
         <div className="row wrap small">
-          <span className="week" role="img" aria-label={`Hit the goal on ${weekHits} of the last 7 days`}>
-            {recent.map((d) => {
+          <span className="week" role="img" aria-label={`Hit the goal on ${weekHits} days this week`}>
+            {week.map((d) => {
               const ok = (d.steps ?? 0) >= GOAL;
-              return <i key={d.day} className={ok ? "hit" : undefined}>{ok ? "✓" : dayLabel(d.day, { weekday: "narrow" })}</i>;
+              return <i key={d.day} className={ok ? "hit" : d.day === date ? "now" : d.day > date ? "later" : undefined}>{ok ? "✓" : dayLabel(d.day, { weekday: "narrow" })}</i>;
             })}
           </span>
           <span className="muted">{ago(p.last_sync)}</span>

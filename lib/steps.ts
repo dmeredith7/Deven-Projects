@@ -152,6 +152,8 @@ export type Stats = {
   hits30: number;
   days30: number;
   recent: { day: string; steps: number | null }[];
+  /** This calendar week, Sunday to Saturday, including days still to come. */
+  week: { day: string; steps: number | null }[];
 };
 
 /** `recentDays` is how many days, ending today, to return for charts. */
@@ -188,6 +190,8 @@ export function computeStats(days: Day[], today: string, recentDays = 30): Stats
     hits30: counted.filter((d) => hit(d.day)).length,
     days30: counted.length,
     recent: window(recentDays),
+    week: Array.from({ length: 7 }, (_, i) => addDays(today, i - new Date(`${today}T00:00:00Z`).getUTCDay()))
+      .map((day) => ({ day, steps: byDay.get(day) ?? null })),
   };
 }
 

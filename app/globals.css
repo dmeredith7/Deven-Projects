@@ -89,6 +89,8 @@ main > * { min-width: 0; }
 .meter span { display: block; height: 100%; border-radius: 4px; background: var(--hit); }
 .week { display: flex; gap: 4px; }
 .week i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 600 11px/1 system-ui; color: var(--muted); border: 1.5px solid var(--line); }
+.week i.now { border-color: var(--ink); color: var(--ink); }
+.week i.later { border-style: dashed; }
 .week i.hit { background: var(--hit); border-color: var(--hit); color: var(--surface); }
 
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 0; }

@@ -92,3 +92,11 @@ test("a year only counts its own days, from the first one recorded", () => {
   assert.deepEqual([computeYear(all, 2025, T).days, computeYear(all, 2025, T).average], [1, 20000]);
   assert.deepEqual([computeYear([], 2026, T).days, computeYear([], 2026, T).best], [0, null]);
 });
+
+test("the week runs Sunday to Saturday around today", () => {
+  const week = (today: string) => computeStats(days(5, 9000), today).week;
+  assert.deepEqual(week(T).map((d) => d.day), [27, 28, 29, 30, 31].map((n) => `2026-12-${n}`).concat("2027-01-01", "2027-01-02")); // a Monday
+  assert.deepEqual(week(T).slice(0, 3).map((d) => d.steps), [5, 9000, null]);
+  assert.equal(week("2027-01-02")[0].day, "2026-12-27"); // Saturday
+  assert.equal(week("2027-01-03")[0].day, "2027-01-03"); // Sunday
+});
