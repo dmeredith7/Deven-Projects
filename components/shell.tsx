@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { logOut } from "@/app/actions";
 import type { YearRange } from "@/lib/data";
-import { Tabs } from "./client";
+import { SyncLink, Tabs } from "./client";
 
 export function Shell({ children }: { children: ReactNode }) {
   return (
@@ -11,7 +11,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <div>
           <Link href="/" className="brand">8K Club</Link>
           <Tabs />
-          <form action={logOut}><button className="quiet">Log out</button></form>
+          <div className="account">
+            <SyncLink />
+            <form action={logOut}><button className="quiet">Log out</button></form>
+          </div>
         </div>
       </header>
       <main>{children}</main>

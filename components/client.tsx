@@ -69,7 +69,6 @@ export function ConfirmButton({ action, hidden = {}, label, question }: {
 const TABS = [
   { href: "/", label: "Today", icon: "M4 19V9m8 10V5m8 14v-7" },
   { href: "/year", label: "Year", icon: "M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4m8-5h4v1a4 4 0 0 1-4 4m-4 3v4m-4 3h8" },
-  { href: "/setup", label: "My sync", icon: "M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 14 4l2-2m0 5v-5h-5" },
   { href: "/group", label: "Group", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7m-6 9a6 6 0 0 1 12 0m1-9a3 3 0 0 0 0-6m5 14a5 5 0 0 0-4-5" },
 ];
 
@@ -85,6 +84,10 @@ export function Tabs() {
       ))}
     </nav>
   );
+}
+
+export function SyncLink() {
+  return <Link href="/setup" className="quiet" aria-current={usePathname() === "/setup" ? "page" : undefined}>My sync</Link>;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
