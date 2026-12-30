@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { query } from "./db";
-import { computeStats, computeYear, todayIn, type Day, type Stats, type YearStats } from "./steps.ts";
+import { computeStats, computeSurvival, computeYear, FIRST_CHALLENGE, todayIn, type Day, type Stats, type Survival, type YearStats } from "./steps.ts";
 
 type Member = { id: number; username: string; name: string; time_zone: string; is_owner: boolean; last_sync: Date | null; photo: string | null };
 export type Participant = Member & { stats: Stats };
@@ -35,6 +35,22 @@ export async function getLeaderboard(rawYear: string | undefined, viewerZone: st
     .map((m) => ({ ...m, year: computeYear(rows.filter((r) => r.user_id === m.id), range.year, todayIn(m.time_zone)) }))
     .sort((a, b) => b.year.goalDays - a.year.goalDays || b.year.total - a.year.total || a.name.localeCompare(b.name));
   return { range, people };
+}
+
+export type Challenger = Member & { year: YearStats; survival: Survival };
+
+export async function getChallenge(rawYear: string | undefined, viewerZone: string) {
+  const [members, rows] = await Promise.all([query<Member>(MEMBER), query<Day & { user_id: number }>(DAYS)]);
+  const today = todayIn(viewerZone);
+  const current = Math.max(FIRST_CHALLENGE, Number(today.slice(0, 4)));
+  const asked = /^\d{4}$/.test(rawYear ?? "") ? Number(rawYear) : current;
+  const year = Math.min(current, Math.max(FIRST_CHALLENGE, asked));
+  const people: Challenger[] = members.map((m) => {
+    const days = rows.filter((r) => r.user_id === m.id);
+    const now = todayIn(m.time_zone);
+    return { ...m, year: computeYear(days, year, now), survival: computeSurvival(days, year, now) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  return { today, people, range: { year, first: FIRST_CHALLENGE, current } };
 }
 
 export async function getParticipant(username: string, rawYear?: string) {

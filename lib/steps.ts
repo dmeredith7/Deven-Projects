@@ -228,3 +228,37 @@ export function computeYear(all: Day[], year: number, today: string): YearStats 
     }),
   };
 }
+
+/** The challenge runs January 1 to December 31, starting in this year. */
+export const FIRST_CHALLENGE = 2027;
+
+export type Survival = {
+  alive: boolean;
+  /** Goal days in a row since January 1. */
+  lasted: number;
+  /** The day they missed, once it is certain. */
+  out: { day: string; steps: number | null } | null;
+  /** A past day that looks missed but may only be waiting for a sync. */
+  waiting: string | null;
+};
+
+/**
+ * "Last one alive": in until the first day under the goal.
+ *
+ * A short or empty day only counts as missed once it can't change any more: either a later day has
+ * synced, or it is too old for a sync (which resends the past week) to reach. Otherwise someone who
+ * synced at 5 pm and finished their walk at 8 would be knocked out overnight.
+ */
+export function computeSurvival(all: Day[], year: number, today: string): Survival {
+  const byDay = new Map(all.map((d) => [d.day, d.steps]));
+  const latest = all.reduce((max, d) => (d.day > max ? d.day : max), "");
+  let lasted = 0;
+  for (let day = `${year}-01-01`; day <= today && day <= `${year}-12-31`; day = addDays(day, 1)) {
+    const steps = byDay.get(day) ?? null;
+    if ((steps ?? 0) >= GOAL) lasted++;
+    else if (day === today) break;
+    else if (latest > day || day < addDays(today, -6)) return { alive: false, lasted, out: { day, steps }, waiting: null };
+    else return { alive: true, lasted, out: null, waiting: day };
+  }
+  return { alive: true, lasted, out: null, waiting: null };
+}

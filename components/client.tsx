@@ -69,6 +69,7 @@ export function ConfirmButton({ action, hidden = {}, label, question }: {
 const TABS = [
   { href: "/", label: "Today", icon: "M4 19V9m8 10V5m8 14v-7" },
   { href: "/year", label: "Year", icon: "M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4m8-5h4v1a4 4 0 0 1-4 4m-4 3v4m-4 3h8" },
+  { href: "/challenge", label: "Challenge", icon: "M6 21V4h12l-3 4 3 4H6" },
   { href: "/group", label: "Group", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7m-6 9a6 6 0 0 1 12 0m1-9a3 3 0 0 0 0-6m5 14a5 5 0 0 0-4-5" },
 ];
 

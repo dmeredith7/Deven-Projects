@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, computeStats, computeYear, parseCount, parseSamples, parseSync, todayIn } from "../lib/steps.ts";
+import { addDays, computeStats, computeSurvival, computeYear, parseCount, parseSamples, parseSync, todayIn } from "../lib/steps.ts";
 
 const T = "2026-12-28";
 const days = (...steps: number[]) => steps.map((s, i) => ({ day: addDays(T, i - steps.length + 1), steps: s }));
@@ -99,4 +99,18 @@ test("the week runs Sunday to Saturday around today", () => {
   assert.deepEqual(week(T).slice(0, 3).map((d) => d.steps), [5, 9000, null]);
   assert.equal(week("2027-01-02")[0].day, "2026-12-27"); // Saturday
   assert.equal(week("2027-01-03")[0].day, "2027-01-03"); // Sunday
+});
+
+test("last one alive: out on the first missed day, once it is certain", () => {
+  const from = (today: string, ...steps: (number | null)[]) =>
+    computeSurvival(steps.flatMap((s, i) => (s === null ? [] : [{ day: addDays("2027-01-01", i), steps: s }])), 2027, today);
+  assert.deepEqual(from("2026-12-30"), { alive: true, lasted: 0, out: null, waiting: null });
+  assert.deepEqual(from("2027-01-03", 8000, 9000, 100), { alive: true, lasted: 2, out: null, waiting: null }); // today isn't over
+  assert.deepEqual(from("2027-01-03", 8000, 6000), { alive: true, lasted: 1, out: null, waiting: "2027-01-02" }); // may still sync
+  assert.deepEqual(from("2027-01-03", 8000, 6000, 5), { alive: false, lasted: 1, out: { day: "2027-01-02", steps: 6000 }, waiting: null });
+  assert.deepEqual(from("2027-01-03", 8000, null, 9000).out, { day: "2027-01-02", steps: null });
+  assert.equal(from("2027-01-08", 8000).waiting, "2027-01-02");
+  assert.deepEqual(from("2027-01-09", 8000).out, { day: "2027-01-02", steps: null }); // too old to sync now
+  const all = Array.from({ length: 366 }, (_, i) => ({ day: addDays("2027-01-01", i), steps: i < 365 ? 8000 : 0 }));
+  assert.deepEqual(computeSurvival(all, 2027, "2028-01-05"), { alive: true, lasted: 365, out: null, waiting: null }); // next year doesn't count
 });
