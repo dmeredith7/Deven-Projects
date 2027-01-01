@@ -8,7 +8,7 @@ import { getLeaderboard } from "@/lib/data";
 import { num } from "@/lib/format";
 import { GOAL } from "@/lib/steps";
 
-export const metadata: Metadata = { title: "Year" };
+export const metadata: Metadata = { title: "Stats" };
 
 export default async function YearPage({ searchParams }: { searchParams: Promise<{ year?: string | string[] }> }) {
   const me = await requireUser();
